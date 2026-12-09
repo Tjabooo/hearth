@@ -95,6 +95,10 @@ pub struct Config {
     pub runner_dirs: Vec<String>,
     /// Default launch options; every game can override each field.
     pub defaults: LaunchOptions,
+    /// Other machines whose libraries show up here; their games stream from there (Moonlight).
+    pub remotes: Vec<Remote>,
+    /// This machine as a streaming host (Sunshine), for clients that list it in `remotes`.
+    pub host: Host,
     /// UI state.
     pub ui: UiState,
 }
@@ -131,12 +135,95 @@ impl Default for Config {
             mangohud_env,
             runner_dirs: vec![],
             defaults: LaunchOptions::global_defaults(),
+            remotes: vec![],
+            host: Host::default(),
             ui: UiState::default(),
         }
     }
 }
 
+/// A machine to stream games from. It runs hearth too (`hearth host setup` once there).
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct Remote {
+    /// Short name shown on the game tiles ("desktop").
+    pub name: String,
+    /// SSH destination (host alias or user@host). Key login, no password prompt.
+    pub ssh: String,
+    /// Address Moonlight connects to (IP or hostname). Empty = same as `ssh` without a user.
+    pub address: String,
+    /// MAC address for wake-on-LAN when the machine is asleep (optional).
+    pub mac: String,
+    /// Stream size and rate; 0 = this machine's current monitor.
+    pub width: u32,
+    pub height: u32,
+    pub fps: u32,
+    /// Kbit/s; 0 = Moonlight's default for the size and rate.
+    pub bitrate_kbps: u32,
+    /// "auto" | "H.264" | "HEVC" | "AV1"
+    pub codec: String,
+    /// "fullscreen" | "borderless" | "windowed"
+    pub display_mode: String,
+    /// Extra `moonlight stream` arguments.
+    pub moonlight_args: Vec<String>,
+    /// Sunshine app on the remote that runs hearth's games. Empty = "Hearth".
+    pub app: String,
+}
+
+impl Remote {
+    pub fn moonlight_address(&self) -> String {
+        if !self.address.is_empty() {
+            return self.address.clone();
+        }
+        self.ssh.rsplit('@').next().unwrap_or(&self.ssh).to_string()
+    }
+    pub fn app_name(&self) -> &str {
+        if self.app.is_empty() {
+            "Hearth"
+        } else {
+            &self.app
+        }
+    }
+}
+
+/// Streaming-host settings.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct Host {
+    /// Virtual (headless) monitor that streamed games run on, created per stream.
+    pub output: String,
+    /// Where it sits in the layout: far from the real monitors so the cursor can't wander onto it.
+    pub position: String,
+    /// Mode used when the client doesn't send one.
+    pub default_mode: String,
+    /// Sunshine's web API (pairing).
+    pub sunshine_api: String,
+    /// Sunshine app that runs streamed games (must match the client side; set by `host setup`).
+    pub app_name: String,
+    /// If the screen is locked when a stream starts: unlock it for the stream with the real
+    /// monitors switched off, and lock again when the stream ends. Off = the stream shows the
+    /// lock screen until someone unlocks this machine.
+    pub unlock_for_stream: bool,
+}
+
+impl Default for Host {
+    fn default() -> Self {
+        Host {
+            output: "HEARTH-1".into(),
+            position: "20000x0".into(),
+            default_mode: "1920x1080@60".into(),
+            sunshine_api: "https://localhost:47990".into(),
+            app_name: "Hearth".into(),
+            unlock_for_stream: true,
+        }
+    }
+}
+
 impl Config {
+    pub fn remote(&self, name: &str) -> Option<&Remote> {
+        self.remotes.iter().find(|r| r.name == name)
+    }
+
     pub fn path() -> PathBuf {
         config_dir().join("config.toml")
     }

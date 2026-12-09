@@ -212,6 +212,11 @@ pub fn forget_removed() {
 /// Keys that identify "the same game" across sources.
 pub fn dedupe_keys(g: &Game) -> Vec<String> {
     let mut k = vec![];
+    if let (Some(h), Some(r)) = (&g.remote, &g.remote_id) {
+        // A streamed game is only ever "the same" as itself.
+        k.push(format!("remote:{h}:{r}"));
+        return k;
+    }
     if let Some(a) = g.steam_appid
         && (g.source == Source::Steam || g.runner == crate::model::RunnerKind::Steam)
     {

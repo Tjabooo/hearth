@@ -380,6 +380,16 @@ pub fn run(id: &str) -> Result<(), String> {
     if library::running(id).is_some() {
         return Err(format!("{} is already running", g.name));
     }
+    if g.remote.is_some() {
+        let started = now();
+        write_running(id, started, "starting");
+        let result = crate::remote::play(&g, &cfg, |phase| write_running(id, started, phase));
+        let _ = std::fs::remove_file(running_path(id));
+        if let Err(e) = &result {
+            notify(&g.name, e);
+        }
+        return result;
+    }
     let p = plan(&g, &cfg)?;
     let started = now();
     write_running(id, started, "starting");
@@ -623,6 +633,9 @@ pub fn stop(id: &str) -> Result<(), String> {
     let cfg = Config::load();
     let lib = library::Library::load();
     let g = lib.get(id).cloned().ok_or("Unknown game")?;
+    if g.remote.is_some() {
+        return crate::remote::stop(&g, &cfg);
+    }
     if g.runner == RunnerKind::Steam {
         // Steam games: signal the reaper's children.
         let appid = g.steam_appid.unwrap_or(0);

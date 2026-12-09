@@ -197,7 +197,9 @@ pub fn fetch_missing(games: &[Game]) -> Vec<String> {
     games
         .iter()
         .filter(|g| {
-            g.cover.is_none()
+            // Streamed games get their art from the machine they live on.
+            g.remote.is_none()
+                && g.cover.is_none()
                 && [Art::Cover, Art::Hero, Art::Logo]
                     .iter()
                     .any(|k| !art_path(&g.id, *k).is_file())

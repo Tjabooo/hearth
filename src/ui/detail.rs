@@ -96,7 +96,7 @@ fn hero(app: &AppRc, g: &Game) -> gtk::Overlay {
     if app.running.borrow().contains(&g.id) {
         tags.append(&label("󰐊 RUNNING", "lamp run"));
     }
-    tags.append(&label(super::runner_tag(g), "lamp ok"));
+    tags.append(&label(&super::runner_tag(g), "lamp ok"));
     if g.hidden {
         tags.append(&label("HIDDEN", "lamp idle"));
     }
@@ -118,6 +118,9 @@ fn kv(grid: &gtk::Grid, row: i32, k: &str, v: &str, class: &str) {
 
 /// "Proton · GE-Proton11-12 (latest)"
 pub fn runner_line(app: &AppRc, g: &Game) -> String {
+    if let Some(r) = &g.remote {
+        return format!("Streamed from {r} · {}", g.runner.label());
+    }
     let o = g.options.over(&app.cfg.borrow().defaults);
     match g.runner {
         RunnerKind::Steam => "Steam client".into(),
@@ -133,6 +136,74 @@ pub fn runner_line(app: &AppRc, g: &Game) -> String {
         RunnerKind::Native => "Linux native".into(),
         RunnerKind::Command => "Command".into(),
     }
+}
+
+/// Detail for a streamed game: stats and the stream, no local launch settings.
+fn remote_body(app: &AppRc, g: &Game, b: gtk::Box) -> gtk::Box {
+    let rule = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+    rule.add_css_class("rule");
+    rule.add_css_class("hot");
+    b.append(&rule);
+    let grid = gtk::Grid::new();
+    grid.set_row_spacing(5);
+    grid.set_column_spacing(10);
+    let st = app.lib.borrow().stats(&g.id);
+    let host = g.remote.clone().unwrap_or_default();
+    let mut rows: Vec<(&str, String, &str)> = vec![
+        ("PLAYTIME", fmt_playtime(st.total_secs()), "hot"),
+        ("LAST PLAYED", fmt_ago(st.last_played), ""),
+    ];
+    if st.launches > 0 {
+        rows.push(("LAUNCHES", st.launches.to_string(), ""));
+    }
+    rows.push(("RUNS ON", host.clone(), ""));
+    rows.push(("RUNNER", g.runner.label().to_string(), ""));
+    if let Some(r) = app.cfg.borrow().remote(&host) {
+        let argv = crate::remote::moonlight_argv(r);
+        let res = argv
+            .iter()
+            .position(|a| a == "--resolution")
+            .and_then(|i| argv.get(i + 1))
+            .cloned()
+            .unwrap_or_default();
+        let fps = argv
+            .iter()
+            .position(|a| a == "--fps")
+            .and_then(|i| argv.get(i + 1))
+            .cloned()
+            .unwrap_or_default();
+        rows.push(("STREAM", format!("{res} · {fps} fps"), "mono"));
+    }
+    for (i, (k, v, c)) in rows.iter().enumerate() {
+        kv(&grid, i as i32, k, v, c);
+    }
+    b.append(&grid);
+
+    let r3 = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+    r3.add_css_class("rule");
+    b.append(&r3);
+    b.append(&label("ACTIONS", "section-label"));
+    let acts = gtk::FlowBox::new();
+    acts.set_selection_mode(gtk::SelectionMode::None);
+    acts.set_max_children_per_line(4);
+    acts.set_row_spacing(5);
+    acts.set_column_spacing(5);
+    let logp = config::log_dir().join(format!("{}.log", g.id));
+    if logp.is_file() {
+        let bt = button("󰦪 LOG", "chip");
+        bt.set_tooltip_text(Some("Open the last stream log"));
+        bt.connect_clicked(move |_| super::open_path(&logp));
+        acts.insert(&bt, -1);
+    }
+    {
+        let bt = button("󰆍 COMMAND", "chip");
+        bt.set_tooltip_text(Some("Show the Moonlight command"));
+        let (a, id) = (app.clone(), g.id.clone());
+        bt.connect_clicked(move |_| dialogs::show_command(&a, &id));
+        acts.insert(&bt, -1);
+    }
+    b.append(&acts);
+    b
 }
 
 fn body(app: &AppRc, g: &Game) -> gtk::Box {
@@ -168,6 +239,11 @@ fn body(app: &AppRc, g: &Game) -> gtk::Box {
         fav.connect_clicked(move |_| edit(&a, &id, |g| g.favorite = !g.favorite));
     }
     row.append(&fav);
+    if g.remote.is_some() {
+        // Launch settings live on the machine the game runs on.
+        b.append(&row);
+        return remote_body(app, g, b);
+    }
     let gear = button("󰒓", "icon");
     gear.set_tooltip_text(Some("Game settings"));
     {

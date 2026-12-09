@@ -35,6 +35,11 @@ Use it as a Lutris alternative, or on top of Lutris: it reads your Lutris and St
 - **Cover art** from Steam's library art; for non-Steam games hearth looks the title up on the Steam
   store, then Lutris.net (only the title is sent; can be turned off). Games with no cover anywhere
   show the icon pulled out of their own `.exe`.
+- **Stream games from another machine**: list a second PC under `[[remotes]]` and its whole library
+  shows up next to yours (covers, play time, a tag with the machine's name). Play wakes it if it's
+  asleep, starts the game there on a virtual monitor sized to your screen and opens the stream
+  fullscreen here, through [Sunshine](https://github.com/LizardByte/Sunshine) and
+  [Moonlight](https://moonlight-stream.org). Quit the game and the stream closes by itself.
 - **CLI** for scripts and app launchers: `hearth launch <id>`, `hearth list`, `hearth scan`.
 
 ## Install
@@ -97,6 +102,51 @@ gamemode = true
 
 Games live in `~/.config/hearth/games/<id>.toml`, play time in `~/.local/share/hearth/stats/`,
 cover art in `~/.local/share/hearth/art/<id>/`, launch logs in `~/.local/state/hearth/logs/`.
+
+## Streaming from another machine
+
+Games stay on the machine that has them (the *host*, usually the desktop with the big GPU); the
+*client* (a laptop) shows that library and streams the game.
+
+**Host** (needs hearth, [Sunshine](https://github.com/LizardByte/Sunshine), Hyprland, and an SSH
+server the client can log into with a key):
+
+```sh
+hearth host setup   # Sunshine: capture hearth's virtual monitor, add the "Hearth" app, start it
+```
+
+Let the client reach Sunshine through your firewall: TCP 47984, 47989, 48010 and UDP 47998–48000.
+
+**Client** (needs hearth and [Moonlight](https://moonlight-stream.org)), in `config.toml`:
+
+```toml
+[[remotes]]
+name = "desktop"                 # shown on the tiles
+ssh = "desktop"                  # SSH host alias or user@host (key login, no password prompt)
+address = "192.168.1.20"         # what Moonlight connects to (default: the ssh host)
+mac = "aa:bb:cc:dd:ee:ff"        # optional: wake it with wake-on-LAN when it's asleep
+# width/height/fps = 0 use this machine's monitor; bitrate_kbps = 0 is Moonlight's default
+# codec = "auto" | "H.264" | "HEVC" | "AV1"; display_mode = "fullscreen" | "borderless" | "windowed"
+```
+
+Then once: `hearth remote pair desktop` (hearth answers Sunshine's PIN prompt for you over SSH).
+The library syncs on every scan (`F5`, or `hearth remote sync`).
+
+What happens on Play:
+
+1. The client asks the host over SSH which game to start (`hearth host prepare`), waking it first if
+   needed, then runs `moonlight stream <host> Hearth` at the client's resolution and refresh rate.
+2. Sunshine runs `hearth host display up`: a headless Hyprland output at exactly that size, placed far
+   from the real monitors so the cursor can't wander onto it, and focused so the game opens there.
+3. Sunshine's app command, `hearth host session`, starts the game with the normal launcher on that
+   output and lasts as long as the game. Game windows that land on a real monitor are moved over.
+   An idle inhibitor keeps the host from locking or blanking mid-game.
+4. If the host's screen was locked, it is unlocked for the stream with its real monitors switched
+   off, and locked again when the stream ends (`[host] unlock_for_stream = false` to leave the lock
+   alone; the stream then shows the lock screen until you unlock).
+5. The game exits: the session ends, the virtual monitor goes, Moonlight closes, and the play time
+   (counted on the host) is copied back. Stop in hearth quits the game on the host. Closing
+   Moonlight with `Ctrl+Alt+Shift+Q` leaves the game running; Play again picks it back up.
 
 ## How it works
 

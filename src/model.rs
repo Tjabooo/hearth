@@ -104,6 +104,10 @@ pub struct Game {
     pub added: i64,
     /// Lutris slug this came from (dedupe + art).
     pub lutris_slug: Option<String>,
+    /// Mirrored from another machine's hearth (`[[remotes]]` name): Play streams it from there.
+    pub remote: Option<String>,
+    /// The game's id on that machine.
+    pub remote_id: Option<String>,
     pub options: LaunchOptions,
 }
 
