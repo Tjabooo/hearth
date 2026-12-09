@@ -414,20 +414,22 @@ pub fn play(g: &Game, cfg: &config::Config, running: impl Fn(&str)) -> Result<()
 /// stream window shows up, make it fullscreen.
 fn ensure_fullscreen(pid: i32) {
     std::thread::spawn(move || {
+        // Moonlight shows a "starting" window first, then the stream window: follow every window
+        // it opens for a while, and fullscreen the ones that stay windowed for a second.
+        let mut seen: std::collections::HashMap<String, Instant> = Default::default();
+        let mut done: Vec<String> = vec![];
         let t = Instant::now();
-        while t.elapsed() < Duration::from_secs(30) {
+        while t.elapsed() < Duration::from_secs(45) && library::pid_alive(pid) {
             std::thread::sleep(Duration::from_millis(300));
-            if !library::pid_alive(pid) {
-                return;
-            }
-            if let Some(c) = hypr::clients().into_iter().find(|c| c.pid == pid) {
-                // Give its own fullscreen request a moment first.
-                std::thread::sleep(Duration::from_millis(700));
-                let now = hypr::clients().into_iter().find(|c| c.pid == pid);
-                if now.is_some_and(|n| !n.fullscreen) {
-                    let _ = hypr::fullscreen(&c.address);
+            for c in hypr::clients().into_iter().filter(|c| c.pid == pid) {
+                if c.fullscreen || done.contains(&c.address) {
+                    continue;
                 }
-                return;
+                let first = *seen.entry(c.address.clone()).or_insert_with(Instant::now);
+                if first.elapsed() > Duration::from_secs(1) {
+                    let _ = hypr::fullscreen(&c.address);
+                    done.push(c.address);
+                }
             }
         }
     });

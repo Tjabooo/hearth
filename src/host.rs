@@ -296,6 +296,21 @@ fn unlock(stream_output: &str) {
     }
 }
 
+/// While unlocked for a stream, the real monitors stay dark even if something wakes them.
+fn keep_dark() {
+    let Some(state) = std::fs::read_to_string(stream_dir().join("relock.json"))
+        .ok()
+        .and_then(|s| serde_json::from_str::<Relock>(&s).ok())
+    else {
+        return;
+    };
+    for m in hypr::monitors() {
+        if m.dpms && state.outputs.contains(&m.name) {
+            let _ = hypr::dpms(&m.name, false);
+        }
+    }
+}
+
 /// Undo `unlock`: lock again first, then bring the monitors back.
 fn relock() {
     let p = stream_dir().join("relock.json");
@@ -431,6 +446,7 @@ pub fn session() -> Result<(), String> {
         } else {
             gone_since = None;
             keep_on_output(&id, &cfg.host.output);
+            keep_dark();
         }
         std::thread::sleep(Duration::from_millis(500));
     }

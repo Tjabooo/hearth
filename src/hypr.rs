@@ -74,6 +74,7 @@ pub struct Monitor {
     pub refresh: f64,
     pub focused: bool,
     pub workspace: i64,
+    pub dpms: bool,
 }
 
 pub fn monitors() -> Vec<Monitor> {
@@ -88,6 +89,7 @@ pub fn monitors() -> Vec<Monitor> {
             refresh: m["refreshRate"].as_f64().unwrap_or(0.0),
             focused: m["focused"].as_bool().unwrap_or(false),
             workspace: m["activeWorkspace"]["id"].as_i64().unwrap_or(0),
+            dpms: m["dpmsStatus"].as_bool().unwrap_or(true),
         })
         .collect()
 }
