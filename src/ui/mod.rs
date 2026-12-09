@@ -186,8 +186,36 @@ fn load_css() {
         s.set_gtk_application_prefer_dark_theme(true);
     }
     let css = gtk::CssProvider::new();
-    css.load_from_string(include_str!("style.css"));
+    css.load_from_string(&css_text());
     gtk::style_context_add_provider_for_display(&display, &css, gtk::STYLE_PROVIDER_PRIORITY_USER);
+    // follow a pattern colour scheme switch while hearth is open
+    if let Some(path) = palette_path() {
+        let file = gtk::gio::File::for_path(&path);
+        if let Ok(mon) = file.monitor_file(gtk::gio::FileMonitorFlags::NONE, gtk::gio::Cancellable::NONE) {
+            let css = css.clone();
+            mon.connect_changed(move |_, _, _, _| css.load_from_string(&css_text()));
+            std::mem::forget(mon); // lives as long as the app
+        }
+    }
+}
+
+/// The active palette of the `pattern` colour-scheme switcher, if it is installed
+/// ($XDG_CONFIG_HOME/pattern/current/colors.css). Its @define-color lines come after
+/// the built-in ones in style.css, so they win; without it hearth keeps its ember palette.
+fn palette_path() -> Option<std::path::PathBuf> {
+    let base = std::env::var_os("XDG_CONFIG_HOME")
+        .map(std::path::PathBuf::from)
+        .or_else(|| std::env::var_os("HOME").map(|h| std::path::PathBuf::from(h).join(".config")))?;
+    Some(base.join("pattern/current/colors.css"))
+}
+
+fn css_text() -> String {
+    let mut s = String::from(include_str!("style.css"));
+    if let Some(extra) = palette_path().and_then(|p| std::fs::read_to_string(p).ok()) {
+        s.push_str("\n/* pattern palette */\n");
+        s.push_str(&extra);
+    }
+    s
 }
 
 pub fn label(text: &str, class: &str) -> gtk::Label {

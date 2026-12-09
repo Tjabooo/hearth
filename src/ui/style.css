@@ -14,6 +14,9 @@
 @define-color red     #e5484d;
 @define-color ember   #ff4d1f;
 
+@define-color accent #ff8c1a;
+@define-color alert #e5484d;
+
 * {
   font-family: "JetBrainsMono Nerd Font", "JetBrains Mono", monospace;
   font-size: 12px;
@@ -85,7 +88,7 @@ button.play {
 }
 button.play:hover { background-color: @gold; }
 button.play.stop { background-color: @red; color: @bg; }
-button.play.stop:hover { background-color: #f06a6e; }
+button.play.stop:hover { background-color: mix(@alert, #ffffff, 0.19); }
 button.play.starting { background-color: @line; color: @gold; }
 button.play:disabled { background-color: @panel; color: @dim; }
 
@@ -199,7 +202,7 @@ flowbox.grid > flowboxchild:focus-visible { border-color: @gold; }
 .cover-frame { background-color: @panel; border: 1px solid @line; }
 flowbox.grid > flowboxchild:selected .cover-frame { border-color: @orange; }
 .cover-fallback {
-  background-image: linear-gradient(160deg, #2a1d14 0%, @panel 55%, #140e0b 100%);
+  background-image: linear-gradient(160deg, mix(@accent, @raised, 0.97) 0%, @panel 55%, @bg 100%);
 }
 .fallback-mark { font-size: 40px; font-weight: 800; color: @line; }
 .fallback-name { font-size: 13px; font-weight: 800; color: @sub; margin: 0 12px; }
@@ -230,7 +233,7 @@ flowbox.grid > flowboxchild:selected .tile-name { color: @orange; }
 .hero { background-color: @panel; border-top: 3px solid @orange; }
 .hero-shade { background-image: linear-gradient(to bottom, alpha(@bg, 0.0) 35%, alpha(@bg, 0.75) 78%, @bg 100%); }
 .hero-blur { filter: blur(24px) brightness(0.55) saturate(1.2); }
-.hero-plain { background-image: linear-gradient(135deg, #3a1d0c 0%, @panel 45%, @bg 100%); }
+.hero-plain { background-image: linear-gradient(135deg, mix(@accent, @bg, 0.84) 0%, @panel 45%, @bg 100%); }
 .hero-title { font-size: 24px; font-weight: 800; color: @fg; margin: 0 22px 14px 22px; }
 .hero-logo { margin: 0 22px 12px 22px; }
 .hero-tag { margin: 12px 14px; }
@@ -259,7 +262,7 @@ flowbox.grid > flowboxchild:selected .tile-name { color: @orange; }
   margin: 6px 14px 0 14px;
 }
 .job.done { border-left-color: @gold; }
-.job.failed { border-left-color: @red; background-color: #241210; }
+.job.failed { border-left-color: @red; background-color: mix(@bg, @alert, 0.09); }
 .job-name { font-weight: 800; }
 .job-msg { font-size: 11px; color: @sub; }
 .job-phase { font-size: 10px; font-weight: 800; color: @orange; }
