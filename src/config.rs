@@ -200,6 +200,10 @@ pub struct Host {
     pub sunshine_api: String,
     /// Sunshine app that runs streamed games (must match the client side; set by `host setup`).
     pub app_name: String,
+    /// If the screen is locked when a stream starts: unlock it for the stream with the real
+    /// monitors switched off, and lock again when the stream ends. Off = the stream shows the
+    /// lock screen until someone unlocks this machine.
+    pub unlock_for_stream: bool,
 }
 
 impl Default for Host {
@@ -210,6 +214,7 @@ impl Default for Host {
             default_mode: "1920x1080@60".into(),
             sunshine_api: "https://localhost:47990".into(),
             app_name: "Hearth".into(),
+            unlock_for_stream: true,
         }
     }
 }

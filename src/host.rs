@@ -234,21 +234,147 @@ pub fn display_up() -> Result<(), String> {
         }
         std::thread::sleep(Duration::from_millis(100));
     }
+    if cfg.host.unlock_for_stream {
+        unlock(out);
+    }
     hypr::focus_monitor(out)?;
     eprintln!("hearth: {out} up at {mode}");
     Ok(())
 }
 
-/// `host display down`: remove the virtual monitor, unless a streamed game still runs on it.
-pub fn display_down() -> Result<(), String> {
-    let cfg = Config::load();
+const LOCKERS: [&str; 3] = ["hyprlock", "swaylock", "gtklock"];
+
+fn locker_pid() -> Option<(i32, String)> {
+    let uid = unsafe { libc::getuid() };
+    for e in std::fs::read_dir("/proc").ok()?.flatten() {
+        let Ok(pid) = e.file_name().to_string_lossy().parse::<i32>() else {
+            continue;
+        };
+        use std::os::unix::fs::MetadataExt;
+        if e.metadata().map(|m| m.uid()).ok() != Some(uid) {
+            continue;
+        }
+        let comm = std::fs::read_to_string(e.path().join("comm")).unwrap_or_default();
+        let comm = comm.trim();
+        if LOCKERS.contains(&comm) {
+            return Some((pid, comm.to_string()));
+        }
+    }
+    None
+}
+
+#[derive(Debug, Default, Serialize, Deserialize)]
+#[serde(default)]
+struct Relock {
+    locker: String,
+    outputs: Vec<String>,
+}
+
+/// The screen is locked: switch the real monitors off, then unlock (lockers quit on SIGUSR1), so
+/// the stream shows the game while nothing shows on this machine's own screens.
+fn unlock(stream_output: &str) {
+    let Some((pid, locker)) = locker_pid() else {
+        return;
+    };
+    let outputs: Vec<String> = hypr::monitors()
+        .into_iter()
+        .map(|m| m.name)
+        .filter(|n| n != stream_output)
+        .collect();
+    for o in &outputs {
+        let _ = hypr::dpms(o, false);
+    }
+    let state = Relock { locker, outputs };
+    let _ = write_atomic(
+        &stream_dir().join("relock.json"),
+        serde_json::to_string(&state).unwrap_or_default().as_bytes(),
+    );
+    unsafe { libc::kill(pid, libc::SIGUSR1) };
+    let t = Instant::now();
+    while t.elapsed() < Duration::from_secs(3) && library::pid_alive(pid) {
+        std::thread::sleep(Duration::from_millis(100));
+    }
+}
+
+/// Undo `unlock`: lock again first, then bring the monitors back.
+fn relock() {
+    let p = stream_dir().join("relock.json");
+    let Some(state) = std::fs::read_to_string(&p)
+        .ok()
+        .and_then(|s| serde_json::from_str::<Relock>(&s).ok())
+    else {
+        return;
+    };
+    let _ = std::fs::remove_file(&p);
+    let _ = Command::new("loginctl")
+        .arg("lock-session")
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status();
+    let t = Instant::now();
+    while locker_pid().is_none() && t.elapsed() < Duration::from_secs(3) {
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    if locker_pid().is_none() && !state.locker.is_empty() {
+        let _ = launch::detached(&mut Command::new(&state.locker));
+        std::thread::sleep(Duration::from_millis(500));
+    }
+    for o in &state.outputs {
+        let _ = hypr::dpms(o, true);
+    }
+}
+
+/// Stream over: virtual monitor gone, lock back on. Safe to call twice.
+fn finish(cfg: &Config) -> Result<(), String> {
     if current().is_some() {
         return Ok(());
     }
-    if hypr::monitors().iter().any(|m| m.name == cfg.host.output) {
-        hypr::remove_output(&cfg.host.output)?;
+    let res = if hypr::monitors().iter().any(|m| m.name == cfg.host.output) {
+        hypr::remove_output(&cfg.host.output)
+    } else {
+        Ok(())
+    };
+    relock();
+    res
+}
+
+/// `host display down`: remove the virtual monitor, unless a streamed game still runs on it.
+pub fn display_down() -> Result<(), String> {
+    finish(&Config::load())
+}
+
+/// Holds an idle inhibitor (so the idle daemon doesn't lock or blank mid-game: a controller
+/// doesn't count as activity) for as long as it lives.
+struct IdleInhibit(Option<std::process::Child>);
+
+impl IdleInhibit {
+    fn new() -> IdleInhibit {
+        IdleInhibit(
+            Command::new("systemd-inhibit")
+                .args([
+                    "--what=idle",
+                    "--who=hearth",
+                    "--why=Streaming a game",
+                    "--mode=block",
+                    "sleep",
+                    "infinity",
+                ])
+                .stdin(Stdio::null())
+                .stdout(Stdio::null())
+                .stderr(Stdio::null())
+                .spawn()
+                .ok(),
+        )
     }
-    Ok(())
+}
+
+impl Drop for IdleInhibit {
+    fn drop(&mut self) {
+        if let Some(c) = &mut self.0 {
+            let _ = c.kill();
+            let _ = c.wait();
+        }
+    }
 }
 
 // ── the session (Sunshine app command) ─────────────────────────────────────────────────────
@@ -276,6 +402,7 @@ pub fn session() -> Result<(), String> {
         .or_else(current)
         .ok_or("Nothing to stream: press Play on a game in hearth.")?;
     write_state("current.json", &id);
+    let _inhibit = IdleInhibit::new();
 
     if library::running(&id).is_none() {
         let _ = hypr::focus_monitor(&cfg.host.output);
@@ -308,7 +435,9 @@ pub fn session() -> Result<(), String> {
         std::thread::sleep(Duration::from_millis(500));
     }
     clear_state("current.json");
-    Ok(())
+    // Sunshine only notices the app is gone at the client's next request; don't leave the
+    // virtual monitor (and an unlocked session) around until then.
+    finish(&cfg)
 }
 
 /// Windows of the game that opened on a real monitor (launchers, splash screens that pick the

@@ -141,6 +141,7 @@ pub struct Client {
     pub address: String,
     pub pid: i32,
     pub monitor: i64,
+    pub fullscreen: bool,
 }
 
 pub fn clients() -> Vec<Client> {
@@ -153,6 +154,7 @@ pub fn clients() -> Vec<Client> {
             address: c["address"].as_str().unwrap_or_default().into(),
             pid: c["pid"].as_i64().unwrap_or(-1) as i32,
             monitor: c["monitor"].as_i64().unwrap_or(-1),
+            fullscreen: c["fullscreen"].as_i64().unwrap_or(0) != 0,
         })
         .collect()
 }
@@ -182,5 +184,43 @@ pub fn move_window(address: &str, workspace: i64) -> Result<(), String> {
             &format!("{workspace},address:{address}"),
         ])
         .map(|_| ())
+    }
+}
+
+/// Toggle fullscreen on a window.
+pub fn fullscreen(address: &str) -> Result<(), String> {
+    if lua() {
+        let code = format!(
+            "hl.dispatch(hl.dsp.window.fullscreen({{ window = {} }}))",
+            lua_str(&format!("address:{address}"))
+        );
+        run(&["eval", &code]).map(|_| ())
+    } else {
+        run(&["dispatch", "focuswindow", &format!("address:{address}")])?;
+        run(&["dispatch", "fullscreen", "0"]).map(|_| ())
+    }
+}
+
+/// Screen power for one output. `wlopm` when installed (exact), else Hyprland's own dpms.
+pub fn dpms(output: &str, on: bool) -> Result<(), String> {
+    let flag = if on { "--on" } else { "--off" };
+    let wl = Command::new("wlopm")
+        .args([flag, output])
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status();
+    if wl.map(|s| s.success()).unwrap_or(false) {
+        return Ok(());
+    }
+    let action = if on { "on" } else { "off" };
+    if lua() {
+        let code = format!(
+            "hl.dispatch(hl.dsp.dpms({{ action = {}, monitor = {} }}))",
+            lua_str(action),
+            lua_str(output)
+        );
+        run(&["eval", &code]).map(|_| ())
+    } else {
+        run(&["dispatch", "dpms", action, output]).map(|_| ())
     }
 }

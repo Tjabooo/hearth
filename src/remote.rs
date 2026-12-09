@@ -386,6 +386,9 @@ pub fn play(g: &Game, cfg: &config::Config, running: impl Fn(&str)) -> Result<()
             }
         })?;
     running("running");
+    if !matches!(r.display_mode.as_str(), "windowed" | "borderless") {
+        ensure_fullscreen(child.id() as i32);
+    }
     let st = child.wait().map_err(|e| e.to_string())?;
 
     // Play time is counted over there; copy it back.
@@ -405,6 +408,29 @@ pub fn play(g: &Game, cfg: &config::Config, running: impl Fn(&str)) -> Result<()
         return Err(format!("Stream didn't start ({st}). {tail}"));
     }
     Ok(())
+}
+
+/// Moonlight asks for fullscreen, but not every compositor setup honours the request: once its
+/// stream window shows up, make it fullscreen.
+fn ensure_fullscreen(pid: i32) {
+    std::thread::spawn(move || {
+        let t = Instant::now();
+        while t.elapsed() < Duration::from_secs(30) {
+            std::thread::sleep(Duration::from_millis(300));
+            if !library::pid_alive(pid) {
+                return;
+            }
+            if let Some(c) = hypr::clients().into_iter().find(|c| c.pid == pid) {
+                // Give its own fullscreen request a moment first.
+                std::thread::sleep(Duration::from_millis(700));
+                let now = hypr::clients().into_iter().find(|c| c.pid == pid);
+                if now.is_some_and(|n| !n.fullscreen) {
+                    let _ = hypr::fullscreen(&c.address);
+                }
+                return;
+            }
+        }
+    });
 }
 
 /// Stop: close the stream here and the game over there.
@@ -438,10 +464,20 @@ pub fn pair(r: &Remote) -> Result<(), String> {
         let _ = child.wait();
         return Err(e);
     }
-    let st = child.wait().map_err(|e| e.to_string())?;
-    if st.success() {
-        Ok(())
-    } else {
-        Err(format!("moonlight pair failed ({st})"))
+    // Sunshine took the PIN, so the pair is made. Moonlight's pair window doesn't always close
+    // by itself afterwards: give it a moment, then close it.
+    let t = Instant::now();
+    while t.elapsed() < Duration::from_secs(8) {
+        if let Ok(Some(st)) = child.try_wait() {
+            return if st.success() {
+                Ok(())
+            } else {
+                Err(format!("moonlight pair failed ({st})"))
+            };
+        }
+        std::thread::sleep(Duration::from_millis(200));
     }
+    let _ = child.kill();
+    let _ = child.wait();
+    Ok(())
 }
