@@ -414,21 +414,27 @@ pub fn play(g: &Game, cfg: &config::Config, running: impl Fn(&str)) -> Result<()
 /// stream window shows up, make it fullscreen.
 fn ensure_fullscreen(pid: i32) {
     std::thread::spawn(move || {
-        // Moonlight shows a "starting" window first, then the stream window: follow every window
-        // it opens for a while, and fullscreen the ones that stay windowed for a second.
-        let mut seen: std::collections::HashMap<String, Instant> = Default::default();
-        let mut done: Vec<String> = vec![];
+        // Moonlight shows a "starting" window first, then the stream window, and its own
+        // fullscreen request can land and be undone during start-up. Watch its windows for a
+        // while: one that stays windowed for over a second gets fullscreened (a few tries each).
+        let mut windowed_since: std::collections::HashMap<String, Instant> = Default::default();
+        let mut tries: std::collections::HashMap<String, u32> = Default::default();
         let t = Instant::now();
         while t.elapsed() < Duration::from_secs(45) && library::pid_alive(pid) {
             std::thread::sleep(Duration::from_millis(300));
             for c in hypr::clients().into_iter().filter(|c| c.pid == pid) {
-                if c.fullscreen || done.contains(&c.address) {
+                if c.fullscreen {
+                    windowed_since.remove(&c.address);
                     continue;
                 }
-                let first = *seen.entry(c.address.clone()).or_insert_with(Instant::now);
-                if first.elapsed() > Duration::from_secs(1) {
+                let since = *windowed_since
+                    .entry(c.address.clone())
+                    .or_insert_with(Instant::now);
+                let n = tries.entry(c.address.clone()).or_insert(0);
+                if since.elapsed() > Duration::from_millis(1200) && *n < 4 {
+                    *n += 1;
                     let _ = hypr::fullscreen(&c.address);
-                    done.push(c.address);
+                    windowed_since.remove(&c.address);
                 }
             }
         }
