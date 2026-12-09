@@ -432,11 +432,13 @@ pub fn pair(r: &Remote) -> Result<(), String> {
         .stdin(Stdio::null())
         .spawn()
         .map_err(|e| format!("Couldn't start Moonlight: {e}"))?;
-    std::thread::sleep(Duration::from_secs(2));
     let me = crate::host::hostname();
-    let answered = ssh_out(r, &["host", "pin", &pin, &me]);
+    if let Err(e) = ssh_out(r, &["host", "pin", &pin, &me]) {
+        let _ = child.kill();
+        let _ = child.wait();
+        return Err(e);
+    }
     let st = child.wait().map_err(|e| e.to_string())?;
-    answered?;
     if st.success() {
         Ok(())
     } else {

@@ -355,26 +355,56 @@ fn login() -> Result<(String, String), String> {
 pub fn pin(pin: &str, name: &str) -> Result<(), String> {
     let cfg = Config::load();
     let (u, p) = login()?;
-    let body = serde_json::json!({ "pin": pin, "name": name }).to_string();
-    // Wait for the request to reach Sunshine: a PIN sent before it is refused.
-    let mut last = String::new();
-    for _ in 0..20 {
+    let url = format!("{}/api/pin", cfg.host.sunshine_api.trim_end_matches('/'));
+    let curl = |extra: &[&str]| -> Result<serde_json::Value, String> {
         let out = Command::new("curl")
             .args(["-sk", "-m", "5", "-u"])
             .arg(format!("{u}:{p}"))
-            .args(["-H", "Content-Type: application/json", "-X", "POST", "-d"])
-            .arg(&body)
-            .arg(format!(
-                "{}/api/pin",
-                cfg.host.sunshine_api.trim_end_matches('/')
-            ))
+            .args(extra)
+            .arg(&url)
             .output()
             .map_err(|e| format!("curl: {e}"))?;
-        last = String::from_utf8_lossy(&out.stdout).trim().to_string();
-        if last.contains("\"status\":true") || last.contains("\"status\": true") {
+        serde_json::from_slice(&out.stdout).map_err(|_| {
+            format!(
+                "Sunshine API: {}",
+                String::from_utf8_lossy(&out.stdout).trim()
+            )
+        })
+    };
+    // The client that asked: the SSH connection's source address.
+    let client_ip = std::env::var("SSH_CLIENT")
+        .ok()
+        .and_then(|s| s.split_whitespace().next().map(String::from));
+    let mut last = String::from("no pairing request arrived");
+    // Newer Sunshine wants the pending request's id; wait for the request to show up.
+    for _ in 0..30 {
+        let pending = curl(&[]).unwrap_or_default();
+        let list = pending["pairings"].as_array().cloned().unwrap_or_default();
+        let pick = list
+            .iter()
+            .find(|r| client_ip.is_some() && r["address"].as_str() == client_ip.as_deref())
+            .or(if list.len() == 1 { list.first() } else { None });
+        let mut body = serde_json::json!({ "pin": pin, "name": name });
+        if let Some(id) = pick.and_then(|r| r["id"].as_str()) {
+            body["pairing_id"] = id.into();
+        } else if pending.get("pairings").is_some() {
+            // This Sunshine lists requests but ours isn't there yet.
+            std::thread::sleep(Duration::from_millis(500));
+            continue;
+        }
+        let res = curl(&[
+            "-H",
+            "Content-Type: application/json",
+            "-X",
+            "POST",
+            "-d",
+            &body.to_string(),
+        ])?;
+        if res["status"].as_bool() == Some(true) {
             return Ok(());
         }
-        std::thread::sleep(Duration::from_millis(750));
+        last = res.to_string();
+        std::thread::sleep(Duration::from_millis(500));
     }
     Err(format!("Sunshine didn't take the PIN: {last}"))
 }
