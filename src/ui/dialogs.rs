@@ -504,9 +504,15 @@ pub fn show_command(app: &AppRc, id: &str) {
         return;
     };
     let cfg = app.cfg.borrow().clone();
-    let (text, wd) = match launch::plan(&g, &cfg) {
-        Ok(p) => (p.render(), p.workdir.map(|w| tilde(&w))),
-        Err(e) => (format!("Can't build the command: {e}"), None),
+    let streamed = g
+        .remote
+        .as_deref()
+        .and_then(|n| cfg.remote(n))
+        .map(|r| crate::remote::moonlight_argv(r).join(" "));
+    let (text, wd) = match (streamed, launch::plan(&g, &cfg)) {
+        (Some(t), _) => (t, None),
+        (None, Ok(p)) => (p.render(), p.workdir.map(|w| tilde(&w))),
+        (None, Err(e)) => (format!("Can't build the command: {e}"), None),
     };
     let (win, body, foot) = modal(app, "LAUNCH COMMAND", &g.name, 760, -1);
     let l = label(&text, "cmd");

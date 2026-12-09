@@ -3,11 +3,14 @@
 
 mod art;
 mod config;
+mod host;
+mod hypr;
 mod install;
 mod launch;
 mod library;
 mod model;
 mod peicon;
+mod remote;
 mod runners;
 mod scan;
 mod ui;
@@ -26,7 +29,82 @@ USAGE:
   hearth install SETUP.exe [--name NAME] [--prefix DIR] [--proton BUILD]
                               install a Windows game and add it when done
   hearth runners              list Proton/Wine builds and tools
+
+STREAMING (games from another machine, over Moonlight):
+  hearth remote sync          refresh the games of every [[remotes]] machine
+  hearth remote pair NAME     pair Moonlight here with Sunshine on NAME (once)
+  hearth remote wake NAME     send NAME a wake-on-LAN packet
+  hearth host setup           on the machine games stream from: configure + start Sunshine
 ";
+
+fn report(r: Result<(), String>) -> i32 {
+    match r {
+        Ok(()) => 0,
+        Err(e) => {
+            eprintln!("hearth: {e}");
+            1
+        }
+    }
+}
+
+fn host_cmd(args: &[String]) -> i32 {
+    let a: Vec<&str> = args.iter().map(String::as_str).collect();
+    match a.as_slice() {
+        ["list"] => match serde_json::to_string(&host::listing()) {
+            Ok(s) => {
+                println!("{s}");
+                0
+            }
+            Err(e) => report(Err(e.to_string())),
+        },
+        ["art", rest @ ..] => report(host::write_art(
+            &rest.iter().map(|s| s.to_string()).collect::<Vec<_>>(),
+        )),
+        ["prepare", id] => report(host::prepare(id)),
+        ["stats", id] => report(host::stats(id)),
+        ["display", "up"] => report(host::display_up()),
+        ["display", "down"] => report(host::display_down()),
+        ["session"] => report(host::session()),
+        ["pin", pin, name] => report(host::pin(pin, name)),
+        ["setup"] => report(host::setup()),
+        _ => {
+            eprint!("{USAGE}");
+            2
+        }
+    }
+}
+
+fn remote_cmd(args: &[String]) -> i32 {
+    let cfg = config::Config::load();
+    let find = |n: &str| {
+        cfg.remote(n)
+            .ok_or_else(|| format!("No [[remotes]] called {n} in config.toml"))
+    };
+    match args.first().map(String::as_str) {
+        Some("sync") => {
+            let mut code = 0;
+            for (name, res) in remote::sync_all(&cfg) {
+                match res {
+                    Ok(r) => println!(
+                        "{name}: {} games ({} new, {} gone)",
+                        r.games, r.added, r.removed
+                    ),
+                    Err(e) => {
+                        eprintln!("{name}: {e}");
+                        code = 1;
+                    }
+                }
+            }
+            code
+        }
+        Some("pair") if args.len() >= 2 => report(find(&args[1]).and_then(remote::pair)),
+        Some("wake") if args.len() >= 2 => report(find(&args[1]).and_then(remote::wake)),
+        _ => {
+            eprint!("{USAGE}");
+            2
+        }
+    }
+}
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -137,6 +215,8 @@ fn main() {
                 }
             }
         }
+        Some("host") => host_cmd(&args[1..]),
+        Some("remote") => remote_cmd(&args[1..]),
         Some("runners") => {
             println!("Proton:");
             for b in runners::protons() {

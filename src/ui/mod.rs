@@ -774,7 +774,10 @@ fn tile(app: &AppRc, g: &Game, st: &Stats, running: bool) -> gtk::Box {
     b
 }
 
-pub fn runner_tag(g: &Game) -> &'static str {
+pub fn runner_tag(g: &Game) -> String {
+    if let Some(r) = &g.remote {
+        return format!("󰍹 {}", r.to_uppercase());
+    }
     match g.runner {
         RunnerKind::Steam => "STEAM",
         RunnerKind::Proton => "PROTON",
@@ -782,6 +785,7 @@ pub fn runner_tag(g: &Game) -> &'static str {
         RunnerKind::Native => "LINUX",
         RunnerKind::Command => "APP",
     }
+    .into()
 }
 
 fn update_sys(app: &App) {
@@ -936,12 +940,20 @@ pub fn scan(app: &AppRc, quiet: bool) {
     glib::spawn_future_local(async move {
         let cfg2 = cfg.clone();
         let res = gio::spawn_blocking(move || {
+            // Streamed libraries first: a sleeping remote only costs its SSH timeout.
+            let failed: Vec<String> = crate::remote::sync_all(&cfg2)
+                .into_iter()
+                .filter_map(|(n, r)| r.err().map(|e| format!("{n}: {e}")))
+                .collect();
             let (lib, rep) = library::scan_and_merge(&cfg2);
-            (lib.games, rep.added)
+            (lib.games, rep.added, failed)
         })
         .await;
-        let (games, added) = res.unwrap_or_default();
+        let (games, added, failed) = res.unwrap_or_default();
         reload(&a);
+        if !quiet && let Some(f) = failed.first() {
+            toast(&a, f);
+        }
         if !added.is_empty() {
             let names: Vec<String> = added
                 .iter()
