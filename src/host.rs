@@ -241,7 +241,9 @@ pub fn display_up() -> Result<(), String> {
     if cfg.host.unlock_for_stream {
         unlock(out);
     }
-    pause_units(&cfg.host.pause_units);
+    if cfg.host.pause_while_streaming {
+        pause_units(&cfg.host.pause_units);
+    }
     hypr::focus_monitor(out)?;
     hold_input(out, None);
     eprintln!("hearth: {out} up at {mode}");
@@ -572,7 +574,9 @@ pub fn session() -> Result<(), String> {
                     if cfg.host.unlock_for_stream {
                         unlock(&cfg.host.output);
                     }
-                    pause_units(&cfg.host.pause_units);
+                    if cfg.host.pause_while_streaming {
+                        pause_units(&cfg.host.pause_units);
+                    }
                 }
                 hold_input(&cfg.host.output, Some(&launch::game_pids(&id)));
                 keep_dark();

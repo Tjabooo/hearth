@@ -144,9 +144,11 @@ What happens on Play:
 4. If the host's screen was locked, it is unlocked for the stream with its real monitors switched
    off, and locked again when the stream ends (`[host] unlock_for_stream = false` to leave the lock
    alone; the stream then shows the lock screen until you unlock).
-5. `[host] pause_units = ["…service"]` stops those systemd user units for the length of a stream
-   and starts them again after: screen recorders and replay buffers share the GPU's video encoder
-   with the stream and cause hitches when it's saturated.
+5. Preferences → Streaming → **Pause recorders** (`[host] pause_while_streaming`, on by default) stops
+   the listed systemd user units (`pause_units`) for the length of a stream and starts them again
+   when the game closes or the client leaves: screen recorders and replay buffers share the GPU's
+   video encoder with the stream and cause hitches when it's saturated. The page also lists running
+   services that look like recorders.
 6. The game exits: the session ends, the virtual monitor goes, Moonlight closes, and the play time
    (counted on the host) is copied back. Stop in hearth quits the game on the host. Closing
    Moonlight with `Ctrl+Alt+Shift+Q` leaves the game running; Play again picks it back up.

@@ -1145,6 +1145,38 @@ pub fn game_dialog(app: &AppRc, id: &str) {
 
 // ── preferences ───────────────────────────────────────────────────────────────────────────
 
+/// Running user services that look like screen recorders or replay buffers (a hint for
+/// "Services to pause").
+fn recorder_units() -> Vec<String> {
+    let Ok(out) = std::process::Command::new("systemctl")
+        .args([
+            "--user",
+            "list-units",
+            "--type=service",
+            "--state=running",
+            "--no-legend",
+            "--plain",
+        ])
+        .output()
+    else {
+        return vec![];
+    };
+    let words = ["recorder", "screen-record", "replay", "obs", "gpu-screen", "gsr"];
+    String::from_utf8_lossy(&out.stdout)
+        .lines()
+        .filter_map(|l| {
+            let mut it = l.split_whitespace();
+            let unit = it.next()?.to_string();
+            let desc = it.skip(3).collect::<Vec<_>>().join(" ").to_lowercase();
+            let hay = format!("{} {desc}", unit.to_lowercase());
+            (words.iter().any(|w| hay.contains(w))
+                && !hay.contains("cliphist")
+                && !hay.contains("clipboard"))
+            .then_some(unit)
+        })
+        .collect()
+}
+
 fn lines_view(lines: &[String]) -> gtk::TextView {
     let tv = gtk::TextView::new();
     tv.buffer().set_text(&lines.join("\n"));
@@ -1393,6 +1425,48 @@ pub fn prefs_dialog(app: &AppRc) {
         }));
     }
 
+    // STREAMING (this machine as the host other hearths stream from)
+    let p_stream = page(
+        "Streaming",
+        "When another machine plays a game from this one's library (Sunshine + Moonlight). Set up once with `hearth host setup`.",
+    );
+    group(&p_stream, "WHILE A GAME STREAMS FROM HERE");
+    let pause_sw = sw(cfg0.host.pause_while_streaming);
+    p_stream.append(&row(
+        "Pause recorders",
+        "Stop the services below for the length of a stream and start them again when the game closes. Screen recorders and replay buffers share the GPU's video encoder with the stream and cause hitches.",
+        &pause_sw,
+        None,
+    ));
+    let units = lines_view(&cfg0.host.pause_units);
+    let found: Vec<String> = recorder_units()
+        .into_iter()
+        .filter(|u| !cfg0.host.pause_units.contains(u))
+        .collect();
+    let units_hint = (!found.is_empty())
+        .then(|| label(&format!("Running now: {}", found.join(", ")), "opt-help"));
+    p_stream.append(&row(
+        "Services to pause",
+        "systemd user units, one per line (e.g. a gpu-screen-recorder or OBS replay buffer service).",
+        &units,
+        units_hint.as_ref(),
+    ));
+    let unlock_sw = sw(cfg0.host.unlock_for_stream);
+    p_stream.append(&row(
+        "Unlock for the stream",
+        "If this machine is locked, unlock it while the stream runs with its own screens switched off, and lock it again after. Off: the stream shows the lock screen.",
+        &unlock_sw,
+        None,
+    ));
+    {
+        let (ps, u, us) = (pause_sw.clone(), units.clone(), unlock_sw.clone());
+        collect.push(Box::new(move |c| {
+            c.host.pause_while_streaming = ps.is_active();
+            c.host.pause_units = view_lines(&u);
+            c.host.unlock_for_stream = us.is_active();
+        }));
+    }
+
     // DEFAULTS (global launch options)
     let def_opts: Opts = Rc::new(RefCell::new(cfg0.defaults.clone()));
     let ed = Ed {
@@ -1447,6 +1521,7 @@ pub fn prefs_dialog(app: &AppRc) {
         ("LIBRARY", p_lib),
         ("INSTALLS", p_inst),
         ("LAUNCH", p_launch),
+        ("STREAMING", p_stream),
     ];
     let names = [
         "DEF · RUNNER",

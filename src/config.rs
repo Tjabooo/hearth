@@ -204,6 +204,8 @@ pub struct Host {
     /// monitors switched off, and lock again when the stream ends. Off = the stream shows the
     /// lock screen until someone unlocks this machine.
     pub unlock_for_stream: bool,
+    /// Stop `pause_units` while a stream runs (and start them again after).
+    pub pause_while_streaming: bool,
     /// systemd user units to stop while a stream runs and start again after (screen recorders and
     /// replay buffers that share the GPU's video encoder with the stream).
     pub pause_units: Vec<String>,
@@ -218,6 +220,7 @@ impl Default for Host {
             sunshine_api: "https://localhost:47990".into(),
             app_name: "Hearth".into(),
             unlock_for_stream: true,
+            pause_while_streaming: true,
             pause_units: vec![],
         }
     }
