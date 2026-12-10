@@ -214,6 +214,10 @@ pub fn display_up() -> Result<(), String> {
     let cfg = Config::load();
     let out = &cfg.host.output;
     let mode = client_mode(&cfg);
+    if current().is_none() {
+        // Left over from a stream whose clean-up never ran.
+        restore_disabled();
+    }
     hypr::monitor_rule(out, &mode, &cfg.host.position)?;
     if !hypr::monitors().iter().any(|m| &m.name == out) {
         hypr::create_headless(out)?;
@@ -299,16 +303,64 @@ fn unlock(stream_output: &str) {
 
 /// While unlocked for a stream, the real monitors stay dark even if something wakes them.
 fn keep_dark() {
+    use std::sync::Mutex;
+    // Outputs that vanished after being switched off: some monitors drop off the bus on DPMS off
+    // and reconnect seconds later (switched on). Switching them off again every time makes a
+    // hotplug loop that reshuffles workspaces and yanks cursor and focus off the game, so those
+    // get disabled for the rest of the stream instead.
+    static GONE: Mutex<Vec<String>> = Mutex::new(Vec::new());
     let Some(state) = std::fs::read_to_string(stream_dir().join("relock.json"))
         .ok()
         .and_then(|s| serde_json::from_str::<Relock>(&s).ok())
     else {
         return;
     };
-    for m in hypr::monitors() {
-        if m.dpms && state.outputs.contains(&m.name) {
-            let _ = hypr::dpms(&m.name, false);
+    let mons = hypr::monitors();
+    let mut gone = GONE.lock().unwrap_or_else(|e| e.into_inner());
+    for o in &state.outputs {
+        match mons.iter().find(|m| &m.name == o) {
+            None => {
+                if !gone.contains(o) {
+                    gone.push(o.clone());
+                }
+            }
+            Some(_) if gone.contains(o) => {
+                if hypr::disable_output(o).is_ok() {
+                    remember_disabled(o);
+                }
+            }
+            Some(m) if m.dpms => {
+                let _ = hypr::dpms(o, false);
+            }
+            Some(_) => {}
         }
+    }
+}
+
+fn disabled_path() -> PathBuf {
+    stream_dir().join("disabled.json")
+}
+
+fn remember_disabled(output: &str) {
+    let mut list: Vec<String> = std::fs::read_to_string(disabled_path())
+        .ok()
+        .and_then(|s| serde_json::from_str(&s).ok())
+        .unwrap_or_default();
+    if !list.iter().any(|o| o == output) {
+        list.push(output.to_string());
+    }
+    let _ = write_atomic(
+        &disabled_path(),
+        serde_json::to_string(&list).unwrap_or_default().as_bytes(),
+    );
+}
+
+/// Bring back outputs disabled for a stream: reloading the config restores the user's own
+/// monitor rules exactly (only once the virtual monitor is gone; it has no rule in the config).
+fn restore_disabled() {
+    if disabled_path().exists() {
+        let _ = std::fs::remove_file(disabled_path());
+        let _ = hypr::reload_config();
     }
 }
 
@@ -351,6 +403,7 @@ fn finish(cfg: &Config) -> Result<(), String> {
         Ok(())
     };
     relock();
+    restore_disabled();
     res
 }
 

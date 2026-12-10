@@ -265,3 +265,22 @@ pub fn focus_window(address: &str) -> Result<(), String> {
         run(&["dispatch", "focuswindow", &format!("address:{address}")]).map(|_| ())
     }
 }
+
+/// Switch an output off at the compositor level (for screens that drop off the bus on DPMS off
+/// and come back, which a DPMS loop would turn into constant hotplugs).
+pub fn disable_output(output: &str) -> Result<(), String> {
+    if lua() {
+        let code = format!(
+            "hl.monitor({{ output = {}, disabled = true }})",
+            lua_str(output)
+        );
+        run(&["eval", &code]).map(|_| ())
+    } else {
+        run(&["keyword", "monitor", &format!("{output},disable")]).map(|_| ())
+    }
+}
+
+/// Re-read the config (restores the user's own monitor rules).
+pub fn reload_config() -> Result<(), String> {
+    run(&["reload", "config-only"]).map(|_| ())
+}
