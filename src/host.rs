@@ -238,6 +238,7 @@ pub fn display_up() -> Result<(), String> {
         unlock(out);
     }
     hypr::focus_monitor(out)?;
+    hold_input(out, None);
     eprintln!("hearth: {out} up at {mode}");
     Ok(())
 }
@@ -446,6 +447,7 @@ pub fn session() -> Result<(), String> {
         } else {
             gone_since = None;
             keep_on_output(&id, &cfg.host.output);
+            hold_input(&cfg.host.output, Some(&launch::game_pids(&id)));
             keep_dark();
         }
         std::thread::sleep(Duration::from_millis(500));
@@ -454,6 +456,35 @@ pub fn session() -> Result<(), String> {
     // Sunshine only notices the app is gone at the client's next request; don't leave the
     // virtual monitor (and an unlocked session) around until then.
     finish(&cfg)
+}
+
+/// The stream's mouse and keyboard act on this machine's real cursor and focus. The virtual
+/// monitor sits apart from the real ones (so a mouse here can't stray onto it), which also means
+/// the stream's mouse can't reach it on its own: put the cursor on it and keep it there (it can't
+/// cross the gap either), and when focus has gone to a real monitor, give it back to the game.
+fn hold_input(output: &str, game_pids: Option<&[i32]>) {
+    let Some(m) = hypr::monitors().into_iter().find(|m| m.name == output) else {
+        return;
+    };
+    let inside = |(x, y): (i64, i64)| {
+        x >= m.x && y >= m.y && x < m.x + m.width as i64 && y < m.y + m.height as i64
+    };
+    if !hypr::cursor_pos().is_some_and(inside) {
+        let _ = hypr::warp_cursor(m.x + m.width as i64 / 2, m.y + m.height as i64 / 2);
+    }
+    let Some(pids) = game_pids else {
+        return;
+    };
+    if hypr::active_window().is_some_and(|(_, mon)| mon == m.id) {
+        return;
+    }
+    if let Some(w) = hypr::clients()
+        .into_iter()
+        .find(|c| c.monitor == m.id && pids.contains(&c.pid))
+        .or_else(|| hypr::clients().into_iter().find(|c| c.monitor == m.id))
+    {
+        let _ = hypr::focus_window(&w.address);
+    }
 }
 
 /// Windows of the game that opened on a real monitor (launchers, splash screens that pick the

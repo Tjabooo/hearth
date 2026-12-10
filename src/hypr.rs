@@ -75,6 +75,9 @@ pub struct Monitor {
     pub focused: bool,
     pub workspace: i64,
     pub dpms: bool,
+    pub id: i64,
+    pub x: i64,
+    pub y: i64,
 }
 
 pub fn monitors() -> Vec<Monitor> {
@@ -84,6 +87,9 @@ pub fn monitors() -> Vec<Monitor> {
     ms.iter()
         .map(|m| Monitor {
             name: m["name"].as_str().unwrap_or_default().into(),
+            id: m["id"].as_i64().unwrap_or(-1),
+            x: m["x"].as_i64().unwrap_or(0),
+            y: m["y"].as_i64().unwrap_or(0),
             width: m["width"].as_u64().unwrap_or(0) as u32,
             height: m["height"].as_u64().unwrap_or(0) as u32,
             refresh: m["refreshRate"].as_f64().unwrap_or(0.0),
@@ -224,5 +230,38 @@ pub fn dpms(output: &str, on: bool) -> Result<(), String> {
         run(&["eval", &code]).map(|_| ())
     } else {
         run(&["dispatch", "dpms", action, output]).map(|_| ())
+    }
+}
+
+/// Cursor position in layout coordinates.
+pub fn cursor_pos() -> Option<(i64, i64)> {
+    let v = json("cursorpos")?;
+    Some((v["x"].as_i64()?, v["y"].as_i64()?))
+}
+
+pub fn warp_cursor(x: i64, y: i64) -> Result<(), String> {
+    if lua() {
+        let code = format!("hl.dispatch(hl.dsp.cursor.move({{ x = {x}, y = {y} }}))");
+        run(&["eval", &code]).map(|_| ())
+    } else {
+        run(&["dispatch", "movecursor", &x.to_string(), &y.to_string()]).map(|_| ())
+    }
+}
+
+/// (address, monitor id) of the focused window.
+pub fn active_window() -> Option<(String, i64)> {
+    let v = json("activewindow")?;
+    Some((v["address"].as_str()?.to_string(), v["monitor"].as_i64()?))
+}
+
+pub fn focus_window(address: &str) -> Result<(), String> {
+    if lua() {
+        let code = format!(
+            "hl.dispatch(hl.dsp.focus({{ window = {} }}))",
+            lua_str(&format!("address:{address}"))
+        );
+        run(&["eval", &code]).map(|_| ())
+    } else {
+        run(&["dispatch", "focuswindow", &format!("address:{address}")]).map(|_| ())
     }
 }
