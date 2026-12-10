@@ -241,6 +241,7 @@ pub fn display_up() -> Result<(), String> {
     if cfg.host.unlock_for_stream {
         unlock(out);
     }
+    pause_units(&cfg.host.pause_units);
     hypr::focus_monitor(out)?;
     hold_input(out, None);
     eprintln!("hearth: {out} up at {mode}");
@@ -337,6 +338,63 @@ fn keep_dark() {
     }
 }
 
+fn paused_path() -> PathBuf {
+    stream_dir().join("paused.json")
+}
+
+fn unit_active(unit: &str) -> bool {
+    Command::new("systemctl")
+        .args(["--user", "is-active", "--quiet", unit])
+        .status()
+        .map(|s| s.success())
+        .unwrap_or(false)
+}
+
+/// Stop the configured units that are running; remember them so they come back after.
+fn pause_units(units: &[String]) {
+    let mut paused: Vec<String> = std::fs::read_to_string(paused_path())
+        .ok()
+        .and_then(|s| serde_json::from_str(&s).ok())
+        .unwrap_or_default();
+    for u in units {
+        if unit_active(u) {
+            let ok = Command::new("systemctl")
+                .args(["--user", "stop", u])
+                .status()
+                .map(|s| s.success())
+                .unwrap_or(false);
+            if ok && !paused.contains(u) {
+                paused.push(u.clone());
+            }
+        }
+    }
+    if !paused.is_empty() {
+        let _ = write_atomic(
+            &paused_path(),
+            serde_json::to_string(&paused)
+                .unwrap_or_default()
+                .as_bytes(),
+        );
+    }
+}
+
+fn resume_units() {
+    let Some(paused) = std::fs::read_to_string(paused_path())
+        .ok()
+        .and_then(|s| serde_json::from_str::<Vec<String>>(&s).ok())
+    else {
+        return;
+    };
+    let _ = std::fs::remove_file(paused_path());
+    for u in paused {
+        let _ = Command::new("systemctl")
+            .args(["--user", "start", &u])
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status();
+    }
+}
+
 fn disabled_path() -> PathBuf {
     stream_dir().join("disabled.json")
 }
@@ -404,6 +462,7 @@ fn finish(cfg: &Config) -> Result<(), String> {
     };
     relock();
     restore_disabled();
+    resume_units();
     res
 }
 
@@ -487,6 +546,11 @@ pub fn session() -> Result<(), String> {
     }
 
     let mut gone_since: Option<Instant> = None;
+    // A client that disconnects without quitting leaves the game running for a later Play; this
+    // machine goes back to normal meanwhile (locked, screens on, recorders back) and gets the
+    // stream set-up again when the client returns.
+    let mut connected = true;
+    let mut off_since: Option<Instant> = None;
     loop {
         if QUIT.load(Ordering::SeqCst) {
             let _ = launch::stop(&id);
@@ -500,8 +564,24 @@ pub fn session() -> Result<(), String> {
         } else {
             gone_since = None;
             keep_on_output(&id, &cfg.host.output);
-            hold_input(&cfg.host.output, Some(&launch::game_pids(&id)));
-            keep_dark();
+            let now_connected = client_connected().unwrap_or(connected);
+            if now_connected {
+                off_since = None;
+                if !connected {
+                    connected = true;
+                    if cfg.host.unlock_for_stream {
+                        unlock(&cfg.host.output);
+                    }
+                    pause_units(&cfg.host.pause_units);
+                }
+                hold_input(&cfg.host.output, Some(&launch::game_pids(&id)));
+                keep_dark();
+            } else if connected
+                && off_since.get_or_insert_with(Instant::now).elapsed() > Duration::from_secs(5)
+            {
+                connected = false;
+                stand_down(&cfg);
+            }
         }
         std::thread::sleep(Duration::from_millis(500));
     }
@@ -509,6 +589,42 @@ pub fn session() -> Result<(), String> {
     // Sunshine only notices the app is gone at the client's next request; don't leave the
     // virtual monitor (and an unlocked session) around until then.
     finish(&cfg)
+}
+
+/// Is a client watching? Sunshine points the default audio sink at its own sink while a client
+/// is connected and puts the previous one back when it leaves. `None` = can't tell.
+fn client_connected() -> Option<bool> {
+    let out = Command::new("pactl")
+        .arg("get-default-sink")
+        .stderr(Stdio::null())
+        .output()
+        .ok()?;
+    if !out.status.success() {
+        return None;
+    }
+    Some(
+        String::from_utf8_lossy(&out.stdout)
+            .trim()
+            .starts_with("sink-sunshine"),
+    )
+}
+
+/// The client left but the game keeps running on the virtual monitor: lock again, screens on,
+/// disabled monitors and paused units back. The virtual monitor keeps its mode.
+fn stand_down(cfg: &Config) {
+    relock();
+    if disabled_path().exists() {
+        // The reload drops the virtual monitor's runtime rule; put it back as it was.
+        let keep = hypr::monitors()
+            .into_iter()
+            .find(|m| m.name == cfg.host.output)
+            .map(|m| format!("{}x{}@{}", m.width, m.height, m.refresh.round() as u32));
+        restore_disabled();
+        if let Some(mode) = keep {
+            let _ = hypr::monitor_rule(&cfg.host.output, &mode, &cfg.host.position);
+        }
+    }
+    resume_units();
 }
 
 /// The stream's mouse and keyboard act on this machine's real cursor and focus. The virtual
