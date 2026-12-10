@@ -381,8 +381,9 @@ fn push(out: &mut String, seg: &str, hl: bool) {
     }
     let e = glib::markup_escape_text(seg);
     if hl {
+        let c = super::palette_color("orange", "#ff8c1a");
         out.push_str(&format!(
-            "<span foreground=\"#ff8c1a\" weight=\"bold\">{e}</span>"
+            "<span foreground=\"{c}\" weight=\"bold\">{e}</span>"
         ));
     } else {
         out.push_str(&e);

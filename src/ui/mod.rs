@@ -191,7 +191,10 @@ fn load_css() {
     // follow a pattern colour scheme switch while hearth is open
     if let Some(path) = palette_path() {
         let file = gtk::gio::File::for_path(&path);
-        if let Ok(mon) = file.monitor_file(gtk::gio::FileMonitorFlags::NONE, gtk::gio::Cancellable::NONE) {
+        if let Ok(mon) = file.monitor_file(
+            gtk::gio::FileMonitorFlags::NONE,
+            gtk::gio::Cancellable::NONE,
+        ) {
             let css = css.clone();
             mon.connect_changed(move |_, _, _, _| css.load_from_string(&css_text()));
             std::mem::forget(mon); // lives as long as the app
@@ -205,8 +208,25 @@ fn load_css() {
 fn palette_path() -> Option<std::path::PathBuf> {
     let base = std::env::var_os("XDG_CONFIG_HOME")
         .map(std::path::PathBuf::from)
-        .or_else(|| std::env::var_os("HOME").map(|h| std::path::PathBuf::from(h).join(".config")))?;
+        .or_else(|| {
+            std::env::var_os("HOME").map(|h| std::path::PathBuf::from(h).join(".config"))
+        })?;
     Some(base.join("pattern/current/colors.css"))
+}
+
+/// A colour from the active palette (`@define-color NAME #hex;`), for the few places that need it
+/// outside CSS (Pango markup). Falls back to hearth's own value.
+pub fn palette_color(name: &str, fallback: &str) -> String {
+    let want = format!("@define-color {name} ");
+    palette_path()
+        .and_then(|p| std::fs::read_to_string(p).ok())
+        .and_then(|t| {
+            t.lines()
+                .filter_map(|l| l.trim().strip_prefix(&want))
+                .map(|v| v.trim().trim_end_matches(';').trim().to_string())
+                .rfind(|v| v.starts_with('#'))
+        })
+        .unwrap_or_else(|| fallback.to_string())
 }
 
 fn css_text() -> String {
