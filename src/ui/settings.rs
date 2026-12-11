@@ -1161,7 +1161,14 @@ fn recorder_units() -> Vec<String> {
     else {
         return vec![];
     };
-    let words = ["recorder", "screen-record", "replay", "obs", "gpu-screen", "gsr"];
+    let words = [
+        "recorder",
+        "screen-record",
+        "replay",
+        "obs",
+        "gpu-screen",
+        "gsr",
+    ];
     String::from_utf8_lossy(&out.stdout)
         .lines()
         .filter_map(|l| {
