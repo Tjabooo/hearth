@@ -221,13 +221,6 @@ button.nav.active .nav-count { color: alpha(white, 0.8); }
   border-radius: 6px;
   margin-right: 9px;
 }
-.nav-glyph {
-  font-family: "JetBrainsMono Nerd Font Mono", "JetBrainsMono Nerd Font";
-  font-size: 14px;
-  color: white;
-  padding: 0;
-  margin: 0;
-}
 .tint-blue   { background-color: #0a84ff; }
 .tint-yellow { background-color: #ff9f0a; }
 .tint-purple { background-color: #8e5af7; }

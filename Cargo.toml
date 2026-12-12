@@ -6,6 +6,7 @@ edition = "2024"
 [dependencies]
 async-channel = "2.5.0"
 gtk4 = { version = "0.11.5", features = ["v4_16"] }
+pangocairo = "0.22"
 libc = "0.2.191"
 rusqlite = "0.43.0"
 serde = { version = "1.0.229", features = ["derive"] }

@@ -1237,37 +1237,48 @@ pub fn open_path(p: &std::path::Path) {
         });
 }
 
-/// A coloured System Settings-style tile with an icon-font glyph centred on its ink, not on its
-/// advance box: Nerd Font glyphs sit off-centre in their cell, so a plain centred label looks
-/// nudged to one side.
-fn symbol_tile(glyph: &str, tint: &str) -> gtk::Box {
-    let tile = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+/// A coloured System Settings-style tile with an icon-font glyph drawn centred on its ink.
+/// Icon-font glyphs sit off-centre in their text box (side bearings, baseline), so a centred
+/// label is never quite centred; drawing measures the glyph itself and also gives every
+/// symbol the same optical size.
+fn symbol_tile(glyph: &str, tint: &str) -> gtk::DrawingArea {
+    const TILE: i32 = 22;
+    const INK: f64 = 13.0; // longest side of the drawn symbol, px
+    let tile = gtk::DrawingArea::new();
     tile.add_css_class("nav-icon");
     tile.add_css_class(tint);
-    // fixed 22×22 and never expanding: an expanding child would make the whole row expand
-    tile.set_size_request(22, 22);
+    tile.set_content_width(TILE);
+    tile.set_content_height(TILE);
     tile.set_hexpand(false);
     tile.set_vexpand(false);
     tile.set_halign(gtk::Align::Start);
     tile.set_valign(gtk::Align::Center);
-    let g = gtk::Label::new(Some(glyph));
-    g.add_css_class("nav-glyph");
-    g.set_hexpand(true);
-    g.set_vexpand(true);
-    g.set_halign(gtk::Align::Center);
-    g.set_valign(gtk::Align::Center);
-    tile.append(&g);
-    // once styled (the font comes from CSS), shift the label so its ink centre lands on the
-    // tile centre: a centred child moves by half of a one-sided margin
-    g.connect_map(|g| {
-        let (ink, logical) = g.layout().pixel_extents();
-        let dx = ((logical.x() * 2 + logical.width()) - (ink.x() * 2 + ink.width())).clamp(-6, 6);
-        let dy = ((logical.y() * 2 + logical.height()) - (ink.y() * 2 + ink.height())).clamp(-6, 6);
-        // dx/dy are twice the ink offset from centre, which is exactly the margin needed
-        g.set_margin_start(dx.max(0));
-        g.set_margin_end((-dx).max(0));
-        g.set_margin_top(dy.max(0));
-        g.set_margin_bottom((-dy).max(0));
+    let glyph = glyph.to_string();
+    tile.set_draw_func(move |_, cr, w, h| {
+        let layout = pangocairo::functions::create_layout(cr);
+        layout.set_text(&glyph);
+        let mut font = gtk::pango::FontDescription::from_string("JetBrainsMono Nerd Font");
+        let measure = |font: &gtk::pango::FontDescription| {
+            layout.set_font_description(Some(font));
+            let (ink, _) = layout.extents();
+            let s = gtk::pango::SCALE as f64;
+            (
+                ink.x() as f64 / s,
+                ink.y() as f64 / s,
+                ink.width() as f64 / s,
+                ink.height() as f64 / s,
+            )
+        };
+        font.set_absolute_size(16.0 * gtk::pango::SCALE as f64);
+        let (_, _, iw, ih) = measure(&font);
+        let longest = iw.max(ih);
+        if longest > 0.0 {
+            font.set_absolute_size(16.0 * INK / longest * gtk::pango::SCALE as f64);
+        }
+        let (ix, iy, iw, ih) = measure(&font);
+        cr.set_source_rgb(1.0, 1.0, 1.0);
+        cr.move_to((w as f64 - iw) / 2.0 - ix, (h as f64 - ih) / 2.0 - iy);
+        pangocairo::functions::show_layout(cr, &layout);
     });
     tile
 }
