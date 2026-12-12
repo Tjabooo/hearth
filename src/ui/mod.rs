@@ -1244,6 +1244,11 @@ fn symbol_tile(glyph: &str, tint: &str) -> gtk::Box {
     let tile = gtk::Box::new(gtk::Orientation::Horizontal, 0);
     tile.add_css_class("nav-icon");
     tile.add_css_class(tint);
+    // fixed 22×22 and never expanding: an expanding child would make the whole row expand
+    tile.set_size_request(22, 22);
+    tile.set_hexpand(false);
+    tile.set_vexpand(false);
+    tile.set_halign(gtk::Align::Start);
     tile.set_valign(gtk::Align::Center);
     let g = gtk::Label::new(Some(glyph));
     g.add_css_class("nav-glyph");
@@ -1256,8 +1261,8 @@ fn symbol_tile(glyph: &str, tint: &str) -> gtk::Box {
     // tile centre: a centred child moves by half of a one-sided margin
     g.connect_map(|g| {
         let (ink, logical) = g.layout().pixel_extents();
-        let dx = (logical.x() * 2 + logical.width()) - (ink.x() * 2 + ink.width());
-        let dy = (logical.y() * 2 + logical.height()) - (ink.y() * 2 + ink.height());
+        let dx = ((logical.x() * 2 + logical.width()) - (ink.x() * 2 + ink.width())).clamp(-6, 6);
+        let dy = ((logical.y() * 2 + logical.height()) - (ink.y() * 2 + ink.height())).clamp(-6, 6);
         // dx/dy are twice the ink offset from centre, which is exactly the margin needed
         g.set_margin_start(dx.max(0));
         g.set_margin_end((-dx).max(0));
