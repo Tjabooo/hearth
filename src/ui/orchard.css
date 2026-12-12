@@ -1,0 +1,429 @@
+/* hearth — "orchard" look: macOS Tahoe, used only while the orchard desktop is active.
+   The colours (@window, @bar, @sidebar, @label, @accent, …) are defined above this file by
+   theme.rs for Light or Dark. Unified toolbar under orchard's own title bar, floating rounded
+   sidebar and inspector, big rounded cover cards, capsule buttons, SF Pro, accent selection. */
+
+window, popover, tooltip {
+  font-family: "SF Pro Text", "JetBrainsMono Nerd Font", sans-serif;
+  font-size: 13px;
+}
+
+window, window.background, .hearth {
+  background-color: @window;
+  color: @label;
+}
+
+/* orchard's title bar sits on top of the window and does the corners, shadow and buttons */
+window.hearth, window.dialog-window {
+  border: none;
+  border-radius: 0;
+  box-shadow: none;
+  margin: 0;
+}
+
+*:focus-visible { outline: 3px solid alpha(@accent, 0.45); outline-offset: 0; }
+selection, entry selection, text selection { background-color: alpha(@accent, 0.35); color: @label; }
+
+tooltip {
+  background-color: @popover;
+  border: 1px solid @separator;
+  border-radius: 7px;
+  color: @label;
+  padding: 0;
+  box-shadow: none;
+}
+tooltip > box { padding: 4px 8px; }
+tooltip label { color: @label; font-size: 12px; }
+
+/* ── unified toolbar ────────────────────────────────────── */
+.titlebar { background: none; border: none; padding: 0; min-height: 0; box-shadow: none; }
+.topbar {
+  background-color: @bar;
+  border-bottom: 1px solid @separator;
+  padding: 6px 14px 8px 14px;
+  min-height: 0;
+}
+.sys, .sys-hot { font-size: 12px; color: @label2; margin-left: 4px; }
+.sys-hot { color: @green; font-weight: 600; }
+
+/* ── buttons: capsules ──────────────────────────────────── */
+button {
+  background-image: none;
+  background-color: @control;
+  border: 1px solid @group-border;
+  border-radius: 999px;
+  box-shadow: 0 1px 1px alpha(black, 0.06);
+  color: @label;
+  padding: 4px 13px;
+  min-height: 0;
+  min-width: 0;
+  font-size: 13px;
+  font-weight: 500;
+  text-shadow: none;
+  transition: background-color 120ms ease, color 120ms ease;
+}
+button:hover { background-color: @control-hover; }
+button:active { background-color: @fill-strong; }
+button:disabled { color: @label3; background-color: @fill; box-shadow: none; }
+button.flat { background-color: transparent; border-color: transparent; box-shadow: none; }
+button.flat:hover { background-color: @fill; }
+
+button.accent { background-color: @accent; border-color: transparent; color: white; }
+button.accent:hover { background-color: mix(@accent, white, 0.12); }
+button.accent:active { background-color: mix(@accent, black, 0.12); }
+button.danger { color: @red; }
+button.danger:hover { background-color: alpha(@red, 0.14); }
+button.close {
+  background-color: transparent; border-color: transparent; box-shadow: none;
+  color: @label2; padding: 2px 7px;
+}
+button.close:hover { background-color: @fill; color: @red; }
+
+button.play {
+  background-color: @accent;
+  border: none;
+  box-shadow: none;
+  color: white;
+  font-size: 15px;
+  font-weight: 600;
+  padding: 9px 26px;
+}
+button.play:hover { background-color: mix(@accent, white, 0.12); }
+button.play.stop { background-color: @red; }
+button.play.stop:hover { background-color: mix(@red, white, 0.12); }
+button.play.starting { background-color: @fill-strong; color: @label2; }
+button.play:disabled { background-color: @fill; color: @label3; }
+
+button.icon { padding: 7px 11px; font-size: 15px; }
+button.icon.on { color: @yellow; }
+
+button.chip {
+  background-color: @fill;
+  border-color: transparent;
+  box-shadow: none;
+  padding: 4px 11px;
+  font-size: 12px;
+  color: @label;
+}
+button.chip:hover { background-color: @fill-strong; }
+
+/* ── entries / dropdowns / popovers ──────────────────────── */
+entry, textview {
+  background-color: @field;
+  color: @label;
+  border: 1px solid @separator;
+  border-radius: 7px;
+  caret-color: @accent;
+  box-shadow: none;
+}
+entry > text { background: none; border: none; padding: 0; }
+entry:focus-visible, entry > text:focus-visible { outline: none; }
+entry { padding: 4px 8px; min-height: 0; }
+entry:focus-within, textview:focus-within {
+  border-color: @accent;
+  box-shadow: 0 0 0 3px alpha(@accent, 0.3);
+}
+entry placeholder, text placeholder { color: @label3; }
+entry image { color: @label2; margin-right: 6px; }
+textview text { background-color: @field; color: @label; }
+textview { padding: 5px 7px; }
+
+/* search: the System Settings field at the top of the sidebar */
+entry.search {
+  background-color: @fill-strong;
+  border: none;
+  border-radius: 8px;
+  margin: 2px 12px 10px 12px;
+  padding: 5px 8px;
+  min-width: 0;
+}
+entry.search:focus-within { box-shadow: 0 0 0 3px alpha(@accent, 0.35); }
+
+dropdown > button { padding: 4px 10px 4px 13px; }
+dropdown > button > box > arrow, dropdown arrow {
+  -gtk-icon-source: -gtk-icontheme("pan-down-symbolic");
+  color: @label2;
+  min-width: 12px;
+  min-height: 12px;
+}
+popover, popover.menu { background: none; box-shadow: none; }
+popover > contents {
+  background-color: @popover;
+  border: 1px solid @separator;
+  border-radius: 11px;
+  box-shadow: 0 8px 24px @shadow;
+  padding: 5px;
+  color: @label;
+}
+popover listview, popover list { background-color: transparent; }
+popover listview > row, popover list > row { padding: 4px 10px; border-radius: 6px; color: @label; }
+popover listview > row:hover, popover list > row:hover,
+popover listview > row:selected, popover list > row:selected { background-color: @accent; color: white; }
+popover > arrow { background: none; border: none; }
+
+checkbutton { color: @label; }
+checkbutton check {
+  background-color: @control; border: 1px solid @separator; border-radius: 4px;
+  min-width: 14px; min-height: 14px; margin-right: 7px; box-shadow: none;
+}
+checkbutton check:checked { background-color: @accent; border-color: @accent; color: white; }
+
+switch {
+  background-color: @fill-strong; border: none; border-radius: 999px;
+  min-width: 38px; min-height: 22px; box-shadow: none;
+}
+switch:checked { background-color: @accent; }
+switch slider {
+  background-color: white; border: none; border-radius: 999px;
+  min-width: 20px; min-height: 20px; margin: 1px;
+  box-shadow: 0 1px 2px alpha(black, 0.3);
+}
+switch image { color: transparent; }
+
+/* ── scrollbars: thin overlay rails ──────────────────────── */
+scrollbar { background-color: transparent; border: none; }
+scrollbar slider {
+  background-color: @label3; border: none; border-radius: 999px;
+  min-width: 6px; min-height: 6px; margin: 3px;
+}
+scrollbar slider:hover { background-color: @label2; }
+scrollbar.vertical slider { min-height: 36px; }
+scrolledwindow undershoot, scrolledwindow overshoot { background: none; }
+
+/* ── sidebar: floating rounded panel ─────────────────────── */
+.sidebar {
+  background-color: @sidebar;
+  border: 1px solid @group-border;
+  border-radius: 14px;
+  margin: 8px 0 8px 8px;
+  padding: 10px 0 10px 0;
+  min-width: 220px;
+}
+.side-title { font-size: 11px; font-weight: 700; color: @label2; margin: 12px 20px 4px 20px; }
+button.nav {
+  background-color: transparent;
+  border: none;
+  border-radius: 7px;
+  box-shadow: none;
+  margin: 1px 10px;
+  padding: 4px 8px 4px 6px;
+  font-size: 13px;
+  font-weight: 400;
+}
+button.nav:hover { background-color: @fill; }
+button.nav.active { background-color: @accent; color: white; }
+.nav-name { font-weight: 400; }
+.nav-count { font-size: 12px; color: @label2; }
+button.nav.active .nav-count { color: alpha(white, 0.8); }
+.nav-icon {
+  min-width: 22px;
+  min-height: 22px;
+  border-radius: 6px;
+  margin-right: 9px;
+}
+.nav-glyph {
+  font-family: "JetBrainsMono Nerd Font Mono", "JetBrainsMono Nerd Font";
+  font-size: 14px;
+  color: white;
+  padding: 0;
+  margin: 0;
+}
+.tint-blue   { background-color: #0a84ff; }
+.tint-yellow { background-color: #ff9f0a; }
+.tint-purple { background-color: #8e5af7; }
+.tint-steam  { background-color: #2a475e; }
+.tint-teal   { background-color: #30b0c7; }
+.tint-orange { background-color: #f7821b; }
+.tint-green  { background-color: #34c759; }
+.tint-grey   { background-color: #8e8e93; }
+
+.sidebar button.flat { padding: 0; margin: 0 10px; border-radius: 10px; }
+.sidebar button.flat:hover { background-color: transparent; }
+.now-card {
+  background-color: @group;
+  border: 1px solid @group-border;
+  border-radius: 10px;
+  padding: 8px 10px;
+}
+.sidebar button.flat:hover .now-card { background-color: @fill; }
+.now-name { font-weight: 600; font-size: 13px; }
+.now-meta { font-size: 11px; color: @green; }
+
+/* ── library grid: big rounded cards ─────────────────────── */
+.library { background-color: transparent; }
+.grid-head { padding: 18px 26px 6px 26px; }
+.grid-title { font-family: "SF Pro Display", "SF Pro Text", sans-serif; font-size: 26px; font-weight: 700; }
+.grid-count { font-size: 13px; color: @label2; margin-left: 10px; }
+flowbox.grid { padding: 8px 16px 24px 16px; background-color: transparent; }
+flowbox.grid > flowboxchild {
+  padding: 8px 8px 10px 8px;
+  background-color: transparent;
+  border: none;
+  border-radius: 16px;
+  outline: none;
+}
+flowbox.grid > flowboxchild:hover { background-color: @group; }
+flowbox.grid > flowboxchild:selected { background-color: @fill; color: @label; }
+flowbox.grid > flowboxchild:focus-visible { outline: none; }
+
+.cover-frame {
+  background-color: @card;
+  border: none;
+  border-radius: 12px;
+  box-shadow: 0 2px 8px @shadow;
+}
+flowbox.grid > flowboxchild:selected .cover-frame { box-shadow: 0 0 0 3px @accent, 0 2px 8px @shadow; }
+.cover-fallback {
+  background-image: linear-gradient(160deg, alpha(@accent, 0.38) 0%, @card 70%);
+}
+.fallback-mark { font-family: "SF Pro Rounded", "SF Pro Display", sans-serif; font-size: 40px; font-weight: 700; color: @label3; }
+.fallback-name { font-size: 14px; font-weight: 600; color: @label2; margin: 0 12px; }
+.tile-name { font-size: 13px; font-weight: 600; margin-top: 9px; }
+.tile-meta { font-size: 11px; color: @label2; margin-top: 1px; }
+
+/* glass badges over the art */
+.lamp {
+  font-size: 10px;
+  font-weight: 600;
+  padding: 2px 8px;
+  border: none;
+  border-radius: 999px;
+  color: white;
+  background-color: alpha(black, 0.5);
+}
+.lamp.ok { color: white; }
+.lamp.run { background-color: @green; }
+.lamp.fav { color: @yellow; font-size: 12px; padding: 1px 5px; }
+.lamp.idle { color: alpha(white, 0.75); }
+.lamp.warn { background-color: @orange; }
+.lamp.fail { background-color: @red; }
+
+.empty { font-size: 13px; color: @label2; }
+.empty-big { font-family: "SF Pro Display", "SF Pro Text", sans-serif; font-size: 20px; font-weight: 600; color: @label3; }
+
+/* ── inspector: floating rounded panel with the hero on top ── */
+.detail {
+  background-color: @sidebar;
+  border: 1px solid @group-border;
+  border-radius: 14px;
+  margin: 8px 8px 8px 0;
+  min-width: 440px;
+}
+.hero { background-color: @card; border: none; }
+.hero-shade { background-image: linear-gradient(to bottom, alpha(@sidebar, 0.0) 40%, alpha(@sidebar, 0.8) 80%, @sidebar 100%); }
+.hero-blur { filter: blur(24px) brightness(0.7) saturate(1.2); }
+.hero-plain { background-image: linear-gradient(135deg, alpha(@accent, 0.45) 0%, @card 60%, @sidebar 100%); }
+.hero-title { font-family: "SF Pro Display", "SF Pro Text", sans-serif; font-size: 26px; font-weight: 700; color: @label; margin: 0 22px 12px 22px; }
+.hero-logo { margin: 0 22px 12px 22px; }
+.hero-tag { margin: 12px 14px; }
+
+.detail-body { padding: 6px 22px 20px 22px; }
+.rule { min-height: 1px; background-color: @separator; margin: 14px 0 10px 0; }
+.rule.hot { background-color: @separator; }
+.k { font-size: 12px; color: @label2; min-width: 108px; }
+.v { font-size: 13px; color: @label; }
+.v.hot { font-weight: 600; }
+.v.mono { font-family: "SF Mono", "JetBrainsMono Nerd Font", monospace; font-size: 12px; color: @label2; }
+.section-label { font-size: 13px; font-weight: 600; color: @label; margin-bottom: 6px; }
+
+/* ── install jobs, hints, toast ──────────────────────────── */
+.footbar { background-color: @bar; border-top: 1px solid @separator; padding: 5px 14px; }
+.hint { font-size: 11px; color: @label3; }
+.key { font-size: 11px; font-weight: 600; color: @label2; background-color: @fill; border-radius: 4px; padding: 0 5px; margin-right: 5px; }
+.job {
+  background-color: @group;
+  border: 1px solid @group-border;
+  border-radius: 10px;
+  padding: 8px 12px;
+  margin: 0 8px 8px 8px;
+}
+.job.failed { background-color: alpha(@red, 0.1); }
+.job-name { font-weight: 600; }
+.job-msg { font-size: 12px; color: @label2; }
+.job-phase { font-size: 11px; font-weight: 600; color: @accent; }
+.job.done .job-phase { color: @green; }
+.job.failed .job-phase { color: @red; }
+progressbar trough { background-color: @fill-strong; min-height: 4px; border: none; border-radius: 999px; }
+progressbar progress { background-color: @accent; min-height: 4px; border: none; border-radius: 999px; }
+
+.toast {
+  background-color: @popover;
+  border: 1px solid @separator;
+  border-radius: 12px;
+  box-shadow: 0 8px 24px @shadow;
+  padding: 10px 16px;
+  margin: 18px;
+}
+
+/* ── dialogs and settings (System Settings style) ─────────── */
+.dialog { background-color: @window; }
+.dialog-head { background-color: @bar; border-bottom: 1px solid @separator; padding: 8px 18px 10px 18px; }
+.dialog-title { font-family: "SF Pro Display", "SF Pro Text", sans-serif; font-size: 15px; font-weight: 700; color: @label; }
+.dialog-sub { font-size: 12px; color: @label2; }
+.dialog-body { padding: 18px 20px; }
+.dialog-foot { border-top: 1px solid @separator; padding: 12px 16px; }
+.sections {
+  background-color: @sidebar;
+  border: 1px solid @group-border;
+  border-radius: 12px;
+  margin: 8px 0 8px 8px;
+  padding: 10px 0;
+  min-width: 190px;
+}
+.page { padding: 18px 26px 26px 26px; }
+.page-title { font-family: "SF Pro Display", "SF Pro Text", sans-serif; font-size: 20px; font-weight: 700; margin-bottom: 2px; }
+.page-sub { font-size: 12px; color: @label2; margin-bottom: 12px; }
+.group-title { font-size: 13px; font-weight: 600; color: @label; margin: 18px 0 8px 4px; }
+.opt {
+  background-color: @group;
+  border: 1px solid @group-border;
+  border-radius: 10px;
+  padding: 9px 14px;
+  margin-bottom: 6px;
+  transition: background-color 600ms ease-out;
+}
+.opt-name { font-size: 13px; }
+.opt-help { font-size: 11px; color: @label2; }
+.opt-inherit { font-size: 11px; color: @label3; }
+.opt-inherit.set { color: @accent; }
+.note {
+  background-color: alpha(@accent, 0.1);
+  border: 1px solid alpha(@accent, 0.25);
+  border-radius: 10px;
+  padding: 10px 12px;
+  color: @label;
+  font-size: 12px;
+}
+.cmd {
+  background-color: @group;
+  border: 1px solid @group-border;
+  border-radius: 8px;
+  padding: 10px 12px;
+  font-family: "SF Mono", "JetBrainsMono Nerd Font", monospace;
+  font-size: 12px;
+  color: @label2;
+}
+.tool-ok { color: @green; font-weight: 600; font-size: 11px; }
+.tool-miss { color: @red; font-weight: 600; font-size: 11px; }
+.target { color: @accent; font-weight: 600; }
+
+entry.settings-search {
+  margin: 0 10px 10px 10px;
+  background-color: @fill-strong;
+  border: none;
+  border-radius: 8px;
+}
+button.search-hit {
+  background: none;
+  border: none;
+  border-radius: 8px;
+  box-shadow: none;
+  margin: 1px 0;
+  padding: 8px 10px;
+}
+button.search-hit:hover, button.search-hit:focus-visible { background-color: @fill; }
+.hit-crumb { font-size: 11px; font-weight: 600; color: @label2; }
+.hit-name { font-size: 13px; font-weight: 600; }
+.hit-help { font-size: 11px; color: @label2; }
+.opt.search-flash { background-color: alpha(@accent, 0.18); transition: background-color 400ms ease-out; }
+.sections.searching button.nav.active { background: none; color: @label; }

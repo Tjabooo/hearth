@@ -842,7 +842,9 @@ fn sectioned(pages: &[(&str, gtk::Box)]) -> (gtk::Box, Vec<gtk::Button>) {
         let b = gtk::Button::new();
         b.add_css_class("nav");
         let r = gtk::Box::new(gtk::Orientation::Horizontal, 0);
-        r.append(&label(&format!("{:02}", i + 1), "nav-idx"));
+        if !super::theme::orchard() {
+            r.append(&label(&format!("{:02}", i + 1), "nav-idx"));
+        }
         r.append(&label(name, "nav-name"));
         b.set_child(Some(&r));
         side.append(&b);

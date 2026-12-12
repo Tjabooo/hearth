@@ -12,6 +12,7 @@ mod dialogs;
 mod images;
 mod settings;
 mod settings_search;
+pub mod theme;
 
 use crate::config::Config;
 use crate::install;
@@ -61,6 +62,19 @@ impl Filter {
             Filter::Linux => "LINUX",
             Filter::Apps => "APPS",
             Filter::Hidden => "HIDDEN",
+        }
+    }
+    /// Sidebar symbol (Nerd Font glyph) and tint class for the orchard look.
+    fn symbol(self) -> (&'static str, &'static str) {
+        match self {
+            Filter::All => ("\u{f02b4}", "tint-blue"), // gamepad
+            Filter::Favorites => ("\u{f04ce}", "tint-yellow"), // star
+            Filter::Recent => ("\u{f0150}", "tint-purple"), // clock
+            Filter::Steam => ("\u{f04d3}", "tint-steam"), // steam
+            Filter::Windows => ("\u{f05b3}", "tint-teal"), // windows
+            Filter::Linux => ("\u{f033d}", "tint-orange"), // linux
+            Filter::Apps => ("\u{f003b}", "tint-green"), // apps
+            Filter::Hidden => ("\u{f0209}", "tint-grey"), // eye off
         }
     }
     fn key(self) -> &'static str {
@@ -182,6 +196,10 @@ fn load_css() {
     let Some(display) = gdk::Display::default() else {
         return;
     };
+    if theme::orchard() {
+        load_orchard_css(&display);
+        return;
+    }
     if let Some(s) = gtk::Settings::default() {
         s.set_gtk_application_prefer_dark_theme(true);
     }
@@ -202,6 +220,34 @@ fn load_css() {
     }
 }
 
+/// The orchard look: follows orchard's Light/Dark switch and accent colour while hearth is open.
+fn load_orchard_css(display: &gdk::Display) {
+    let apply = |css: &gtk::CssProvider| {
+        if let Some(s) = gtk::Settings::default() {
+            s.set_gtk_application_prefer_dark_theme(theme::dark());
+        }
+        css.load_from_string(&theme::orchard_css());
+    };
+    let css = gtk::CssProvider::new();
+    apply(&css);
+    gtk::style_context_add_provider_for_display(display, &css, gtk::STYLE_PROVIDER_PRIORITY_USER);
+    for path in [theme::appearance_path(), theme::settings_path()] {
+        let file = gtk::gio::File::for_path(&path);
+        if let Ok(mon) = file.monitor_file(
+            gtk::gio::FileMonitorFlags::NONE,
+            gtk::gio::Cancellable::NONE,
+        ) {
+            let css = css.clone();
+            mon.connect_changed(move |_, _, _, ev| {
+                if ev != gio::FileMonitorEvent::Deleted {
+                    apply(&css);
+                }
+            });
+            std::mem::forget(mon); // lives as long as the app
+        }
+    }
+}
+
 /// The active palette of the `pattern` colour-scheme switcher, if it is installed
 /// ($XDG_CONFIG_HOME/pattern/current/colors.css). Its @define-color lines come after
 /// the built-in ones in style.css, so they win; without it hearth keeps its ember palette.
@@ -217,6 +263,9 @@ fn palette_path() -> Option<std::path::PathBuf> {
 /// A colour from the active palette (`@define-color NAME #hex;`), for the few places that need it
 /// outside CSS (Pango markup). Falls back to hearth's own value.
 pub fn palette_color(name: &str, fallback: &str) -> String {
+    if theme::orchard() {
+        return theme::orchard_accent();
+    }
     let want = format!("@define-color {name} ");
     palette_path()
         .and_then(|p| std::fs::read_to_string(p).ok())
@@ -239,7 +288,10 @@ fn css_text() -> String {
 }
 
 pub fn label(text: &str, class: &str) -> gtk::Label {
-    let l = gtk::Label::new(Some(text));
+    let l = match theme::label_case(class) {
+        Some(title) => gtk::Label::new(Some(&theme::recase(text, title))),
+        None => gtk::Label::new(Some(text)),
+    };
     for c in class.split_whitespace() {
         l.add_css_class(c);
     }
@@ -248,7 +300,7 @@ pub fn label(text: &str, class: &str) -> gtk::Label {
 }
 
 pub fn button(text: &str, class: &str) -> gtk::Button {
-    let b = gtk::Button::with_label(text);
+    let b = gtk::Button::with_label(&theme::button_text(text));
     for c in class.split_whitespace() {
         b.add_css_class(c);
     }
@@ -274,6 +326,13 @@ fn build(gapp: &gtk::Application) {
         window.maximize();
     }
 
+    // orchard: a Mac-style unified toolbar under orchard's own title bar (traffic lights), so no
+    // brand and no close button of our own; search moves to the top of the sidebar.
+    let orchard = theme::orchard();
+    if orchard {
+        window.add_css_class("orchard");
+    }
+
     // ── topbar (also the title bar, so GTK doesn't draw its own) ──
     let top = gtk::Box::new(gtk::Orientation::Horizontal, 8);
     top.add_css_class("topbar");
@@ -286,9 +345,11 @@ fn build(gapp: &gtk::Application) {
     spacer.set_hexpand(true);
     let search = gtk::SearchEntry::new();
     search.add_css_class("search");
-    search.set_placeholder_text(Some("Search  ( / )"));
+    search.set_placeholder_text(Some(if orchard { "Search" } else { "Search  ( / )" }));
     search.set_valign(gtk::Align::Center);
-    let sort_dd = gtk::DropDown::from_strings(&Sort::ALL.map(|s| s.label()));
+    let sort_names = Sort::ALL.map(|s| theme::title(s.label()));
+    let sort_dd =
+        gtk::DropDown::from_strings(&sort_names.iter().map(|s| s.as_ref()).collect::<Vec<_>>());
     sort_dd.set_valign(gtk::Align::Center);
     sort_dd.set_tooltip_text(Some("Sort"));
     let scan_btn = button("󰑐  SCAN", "");
@@ -305,17 +366,23 @@ fn build(gapp: &gtk::Application) {
     for wdg in [&scan_btn, &add_btn, &install_btn, &prefs_btn, &close_btn] {
         wdg.set_valign(gtk::Align::Center);
     }
-    top.append(&brand);
-    top.append(&sep);
+    if !orchard {
+        top.append(&brand);
+        top.append(&sep);
+    }
     top.append(&sys);
     top.append(&spacer);
-    top.append(&search);
+    if !orchard {
+        top.append(&search);
+    }
     top.append(&sort_dd);
     top.append(&scan_btn);
     top.append(&add_btn);
     top.append(&install_btn);
     top.append(&prefs_btn);
-    top.append(&close_btn);
+    if !orchard {
+        top.append(&close_btn);
+    }
     let handle = gtk::WindowHandle::new();
     handle.set_child(Some(&top));
     window.set_titlebar(Some(&handle));
@@ -324,13 +391,22 @@ fn build(gapp: &gtk::Application) {
     let side = gtk::Box::new(gtk::Orientation::Vertical, 0);
     side.add_css_class("sidebar");
     side.set_hexpand(false);
+    if orchard {
+        side.append(&search);
+    }
     side.append(&label("LIBRARY", "side-title"));
     let mut navs = vec![];
     for (i, f) in Filter::ALL.into_iter().enumerate() {
         let b = gtk::Button::new();
         b.add_css_class("nav");
         let row = gtk::Box::new(gtk::Orientation::Horizontal, 0);
-        row.append(&label(&format!("{:02}", i + 1), "nav-idx"));
+        if orchard {
+            // System Settings-style coloured symbol tile
+            let (glyph, tint) = f.symbol();
+            row.append(&symbol_tile(glyph, tint));
+        } else {
+            row.append(&label(&format!("{:02}", i + 1), "nav-idx"));
+        }
         let name = label(f.label(), "nav-name");
         name.set_hexpand(true);
         row.append(&name);
@@ -372,7 +448,11 @@ fn build(gapp: &gtk::Application) {
     empty.set_halign(gtk::Align::Center);
     empty.append(&label("NOTHING HERE", "empty-big"));
     let empty_hint = label(
-        "No games match. Try SCAN, ADD GAME or INSTALL FROM .EXE.",
+        if orchard {
+            "No games match. Try Scan, Add Game or Install from .exe."
+        } else {
+            "No games match. Try SCAN, ADD GAME or INSTALL FROM .EXE."
+        },
         "empty",
     );
     empty.append(&empty_hint);
@@ -410,6 +490,9 @@ fn build(gapp: &gtk::Application) {
     // ── detail ──
     let detail = gtk::Box::new(gtk::Orientation::Vertical, 0);
     detail.add_css_class("detail");
+    if orchard {
+        detail.set_overflow(gtk::Overflow::Hidden); // hero clipped to the panel's corners
+    }
     detail.set_size_request(480, -1);
     detail.set_hexpand(false);
 
@@ -439,7 +522,9 @@ fn build(gapp: &gtk::Application) {
     let root = gtk::Box::new(gtk::Orientation::Vertical, 0);
     root.append(&body);
     root.append(&jobs_box);
-    root.append(&foot);
+    if !orchard {
+        root.append(&foot); // macOS apps don't show a key-hint strip
+    }
     window.set_child(Some(&root));
 
     let filter = Filter::from_key(&cfg.ui.view);
@@ -666,7 +751,8 @@ pub fn refresh_grid(app: &AppRc) {
         }
     }
     *app.shown.borrow_mut() = games.iter().map(|g| g.id.clone()).collect();
-    app.grid_title.set_text(app.filter.get().label());
+    app.grid_title
+        .set_text(&theme::title(app.filter.get().label()));
     let q = app.query.borrow().clone();
     app.grid_count.set_text(&if q.is_empty() {
         format!("{} titles", games.len())
@@ -736,6 +822,9 @@ fn tile(app: &AppRc, g: &Game, st: &Stats, running: bool) -> gtk::Box {
 
     let frame = gtk::Overlay::new();
     frame.add_css_class("cover-frame");
+    if theme::orchard() {
+        frame.set_overflow(gtk::Overflow::Hidden); // clip the art to the rounded corners
+    }
     let fallback = gtk::Box::new(gtk::Orientation::Vertical, 6);
     fallback.add_css_class("cover-fallback");
     fallback.set_size_request(TILE_W, TILE_H);
@@ -857,7 +946,7 @@ fn update_sys(app: &App) {
         app.sys.remove_css_class("sys-hot");
         app.sys.add_css_class("sys");
     }
-    app.sys.set_text(&s);
+    app.sys.set_text(&theme::sentence(&s));
 }
 
 // ── running state ──────────────────────────────────────────────────────────────────────────
@@ -981,7 +1070,7 @@ pub fn scan(app: &AppRc, quiet: bool) {
     if app.scanning.replace(true) {
         return;
     }
-    app.scan_btn.set_label("󰑐  SCANNING…");
+    app.scan_btn.set_label(&theme::button_text("󰑐  SCANNING…"));
     app.scan_btn.set_sensitive(false);
     let cfg = app.cfg.borrow().clone();
     let a = app.clone();
@@ -1030,7 +1119,7 @@ pub fn scan(app: &AppRc, quiet: bool) {
             }
         }
         a.scanning.set(false);
-        a.scan_btn.set_label("󰑐  SCAN");
+        a.scan_btn.set_label(&theme::button_text("󰑐  SCAN"));
         a.scan_btn.set_sensitive(true);
     });
 }
@@ -1146,4 +1235,34 @@ pub fn open_path(p: &std::path::Path) {
         .map(|mut c| {
             std::thread::spawn(move || c.wait());
         });
+}
+
+/// A coloured System Settings-style tile with an icon-font glyph centred on its ink, not on its
+/// advance box: Nerd Font glyphs sit off-centre in their cell, so a plain centred label looks
+/// nudged to one side.
+fn symbol_tile(glyph: &str, tint: &str) -> gtk::Box {
+    let tile = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+    tile.add_css_class("nav-icon");
+    tile.add_css_class(tint);
+    tile.set_valign(gtk::Align::Center);
+    let g = gtk::Label::new(Some(glyph));
+    g.add_css_class("nav-glyph");
+    g.set_hexpand(true);
+    g.set_vexpand(true);
+    g.set_halign(gtk::Align::Center);
+    g.set_valign(gtk::Align::Center);
+    tile.append(&g);
+    // once styled (the font comes from CSS), shift the label so its ink centre lands on the
+    // tile centre: a centred child moves by half of a one-sided margin
+    g.connect_map(|g| {
+        let (ink, logical) = g.layout().pixel_extents();
+        let dx = (logical.x() * 2 + logical.width()) - (ink.x() * 2 + ink.width());
+        let dy = (logical.y() * 2 + logical.height()) - (ink.y() * 2 + ink.height());
+        // dx/dy are twice the ink offset from centre, which is exactly the margin needed
+        g.set_margin_start(dx.max(0));
+        g.set_margin_end((-dx).max(0));
+        g.set_margin_top(dy.max(0));
+        g.set_margin_bottom((-dy).max(0));
+    });
+    tile
 }

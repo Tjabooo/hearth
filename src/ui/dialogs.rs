@@ -20,7 +20,7 @@ pub fn modal(
     let win = gtk::Window::builder()
         .transient_for(&app.window)
         .modal(true)
-        .title(title)
+        .title(super::theme::title(title).as_ref())
         .default_width(w)
         .build();
     if h > 0 {
@@ -42,6 +42,8 @@ pub fn modal(
     }
     head.append(&tb);
     let x = button("󰅖", "close");
+    // orchard's title bar already has the traffic lights
+    x.set_visible(!super::theme::orchard());
     x.set_valign(gtk::Align::Center);
     {
         let w = win.clone();

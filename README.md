@@ -103,6 +103,32 @@ gamemode = true
 Games live in `~/.config/hearth/games/<id>.toml`, play time in `~/.local/share/hearth/stats/`,
 cover art in `~/.local/share/hearth/art/<id>/`, launch logs in `~/.local/state/hearth/logs/`.
 
+## Looks
+
+hearth picks its look when it starts:
+
+- **ember** (default): dark brown and orange, square panels, JetBrains Mono. If the
+  [pattern](https://github.com/Tjabooo/pattern) colour-scheme switcher is installed, hearth takes
+  its colours from the active pattern theme and follows a switch while it's open.
+- **orchard**: a macOS Tahoe look, used while the [orchard](https://github.com/Tjabooo/orchard)
+  desktop is active. Unified toolbar under orchard's title bar (hearth draws no window buttons of its
+  own there), a floating rounded sidebar with the search field and coloured symbols, big rounded
+  cover cards, an inspector panel, capsule buttons, SF Pro, Title Case labels and orchard's accent
+  colour. It follows orchard's Light / Dark switch while hearth is open.
+
+orchard counts as active when `${XDG_STATE_HOME:-~/.local/state}/rice/active` says `orchard`, or,
+on systems without that file's folder, when `ORCHARD=1` is set. Light / Dark comes from
+`${XDG_STATE_HOME:-~/.local/state}/orchard/appearance`, the accent from
+`~/.config/orchard/settings.json`. Switching desktops while hearth is open applies on the next start.
+
+Force a look (for testing or by taste):
+
+```sh
+HEARTH_THEME=ember hearth
+HEARTH_THEME=orchard hearth        # follows orchard's Light / Dark
+HEARTH_THEME=orchard-light hearth  # or orchard-dark
+```
+
 ## Streaming from another machine
 
 Games stay on the machine that has them (the *host*, usually the desktop with the big GPU); the
