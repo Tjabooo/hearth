@@ -1296,7 +1296,12 @@ pub fn icon_button(glyph: &str, class: &str, size: i32, ink: f64) -> gtk::Button
             h,
             &glyph,
             ink,
-            (c.red() as f64, c.green() as f64, c.blue() as f64, c.alpha() as f64),
+            (
+                c.red() as f64,
+                c.green() as f64,
+                c.blue() as f64,
+                c.alpha() as f64,
+            ),
         );
     });
     b.set_child(Some(&da));
