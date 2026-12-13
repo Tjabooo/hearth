@@ -360,9 +360,9 @@ fn build(gapp: &gtk::Application) {
     install_btn.set_tooltip_text(Some(
         "Run a Windows installer (FitGirl, DODI, GOG…) and add the game when it's done",
     ));
-    let prefs_btn = button("󰒓", "icon flat");
+    let prefs_btn = icon_button("󰒓", "icon flat", 18, 15.0);
     prefs_btn.set_tooltip_text(Some("Preferences (Ctrl+,)"));
-    let close_btn = button("󰅖", "close");
+    let close_btn = icon_button("󰅖", "close", 16, 11.0);
     for wdg in [&scan_btn, &add_btn, &install_btn, &prefs_btn, &close_btn] {
         wdg.set_valign(gtk::Align::Center);
     }
@@ -1237,6 +1237,72 @@ pub fn open_path(p: &std::path::Path) {
         });
 }
 
+/// Paints an icon-font glyph centred on its ink (not its text box) in a w×h area, scaled so its
+/// longest side is `ink` px. Icon-font glyphs carry side bearings and sit on a baseline, so a
+/// centred label is always a pixel or two off; this measures the drawn shape instead.
+fn paint_glyph(
+    cr: &gtk::cairo::Context,
+    w: i32,
+    h: i32,
+    glyph: &str,
+    ink: f64,
+    (r, g, b, a): (f64, f64, f64, f64),
+) {
+    let layout = pangocairo::functions::create_layout(cr);
+    layout.set_text(glyph);
+    let mut font = gtk::pango::FontDescription::from_string("JetBrainsMono Nerd Font");
+    let measure = |font: &gtk::pango::FontDescription| {
+        layout.set_font_description(Some(font));
+        let (e, _) = layout.extents();
+        let s = gtk::pango::SCALE as f64;
+        (
+            e.x() as f64 / s,
+            e.y() as f64 / s,
+            e.width() as f64 / s,
+            e.height() as f64 / s,
+        )
+    };
+    font.set_absolute_size(16.0 * gtk::pango::SCALE as f64);
+    let (_, _, iw, ih) = measure(&font);
+    let longest = iw.max(ih);
+    if longest > 0.0 {
+        font.set_absolute_size(16.0 * ink / longest * gtk::pango::SCALE as f64);
+    }
+    let (ix, iy, iw, ih) = measure(&font);
+    cr.set_source_rgba(r, g, b, a);
+    cr.move_to((w as f64 - iw) / 2.0 - ix, (h as f64 - ih) / 2.0 - iy);
+    pangocairo::functions::show_layout(cr, &layout);
+}
+
+/// An icon-only button whose glyph is painted centred on its ink in a `size`×`size` box, in the
+/// button's CSS colour (so hover/.on colours still apply).
+pub fn icon_button(glyph: &str, class: &str, size: i32, ink: f64) -> gtk::Button {
+    let b = gtk::Button::new();
+    for c in class.split_whitespace() {
+        b.add_css_class(c);
+    }
+    let da = gtk::DrawingArea::new();
+    da.set_content_width(size);
+    da.set_content_height(size);
+    da.set_halign(gtk::Align::Center);
+    da.set_valign(gtk::Align::Center);
+    da.set_can_target(false);
+    let glyph = glyph.to_string();
+    da.set_draw_func(move |da, cr, w, h| {
+        let c = da.color();
+        paint_glyph(
+            cr,
+            w,
+            h,
+            &glyph,
+            ink,
+            (c.red() as f64, c.green() as f64, c.blue() as f64, c.alpha() as f64),
+        );
+    });
+    b.set_child(Some(&da));
+    b
+}
+
 /// A coloured System Settings-style tile with an icon-font glyph drawn centred on its ink.
 /// Icon-font glyphs sit off-centre in their text box (side bearings, baseline), so a centred
 /// label is never quite centred; drawing measures the glyph itself and also gives every
@@ -1255,30 +1321,7 @@ fn symbol_tile(glyph: &str, tint: &str) -> gtk::DrawingArea {
     tile.set_valign(gtk::Align::Center);
     let glyph = glyph.to_string();
     tile.set_draw_func(move |_, cr, w, h| {
-        let layout = pangocairo::functions::create_layout(cr);
-        layout.set_text(&glyph);
-        let mut font = gtk::pango::FontDescription::from_string("JetBrainsMono Nerd Font");
-        let measure = |font: &gtk::pango::FontDescription| {
-            layout.set_font_description(Some(font));
-            let (ink, _) = layout.extents();
-            let s = gtk::pango::SCALE as f64;
-            (
-                ink.x() as f64 / s,
-                ink.y() as f64 / s,
-                ink.width() as f64 / s,
-                ink.height() as f64 / s,
-            )
-        };
-        font.set_absolute_size(16.0 * gtk::pango::SCALE as f64);
-        let (_, _, iw, ih) = measure(&font);
-        let longest = iw.max(ih);
-        if longest > 0.0 {
-            font.set_absolute_size(16.0 * INK / longest * gtk::pango::SCALE as f64);
-        }
-        let (ix, iy, iw, ih) = measure(&font);
-        cr.set_source_rgb(1.0, 1.0, 1.0);
-        cr.move_to((w as f64 - iw) / 2.0 - ix, (h as f64 - ih) / 2.0 - iy);
-        pangocairo::functions::show_layout(cr, &layout);
+        paint_glyph(cr, w, h, &glyph, INK, (1.0, 1.0, 1.0, 1.0));
     });
     tile
 }

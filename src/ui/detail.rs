@@ -228,7 +228,7 @@ fn body(app: &AppRc, g: &Game) -> gtk::Box {
         play.connect_clicked(move |_| super::play_or_stop(&a, &id));
     }
     row.append(&play);
-    let fav = button(if g.favorite { "󰓎" } else { "󰓒" }, "icon");
+    let fav = super::icon_button(if g.favorite { "󰓎" } else { "󰓒" }, "icon", 18, 15.0);
     if g.favorite {
         fav.add_css_class("on");
     }
@@ -244,7 +244,7 @@ fn body(app: &AppRc, g: &Game) -> gtk::Box {
         b.append(&row);
         return remote_body(app, g, b);
     }
-    let gear = button("󰒓", "icon");
+    let gear = super::icon_button("󰒓", "icon", 18, 15.0);
     gear.set_tooltip_text(Some("Game settings"));
     {
         let a = app.clone();
