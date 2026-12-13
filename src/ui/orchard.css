@@ -12,6 +12,9 @@ window, window.background, .hearth {
   background-color: @window;
   color: @label;
 }
+/* Liquid Glass: GTK 4.24 turns this into an ext-background-effect blur region, so the compositor
+   blurs what is behind the translucent window (without it Hyprland shows it sharp) */
+window.hearth, window.dialog-window { backdrop-filter: blur(20px); }
 
 /* orchard's title bar sits on top of the window and does the corners, shadow and buttons */
 window.hearth, window.dialog-window {

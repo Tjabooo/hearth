@@ -90,6 +90,15 @@ pub fn dark() -> bool {
         .unwrap_or(false)
 }
 
+/// orchard's Reduce Transparency setting (System Settings → Appearance).
+fn reduce_transparency() -> bool {
+    std::fs::read_to_string(settings_path())
+        .ok()
+        .and_then(|t| serde_json::from_str::<serde_json::Value>(&t).ok())
+        .and_then(|v| v.get("reduceTransparency")?.as_bool())
+        .unwrap_or(false)
+}
+
 /// orchard's accent colour (System Settings → Appearance → theme colour), system blue by default.
 fn accent(dark: bool) -> &'static str {
     let name = std::fs::read_to_string(settings_path())
@@ -173,7 +182,23 @@ pub fn orchard_css() -> String {
         if dark { "dark" } else { "light" },
         accent(dark)
     );
+    // Liquid Glass (orchard): a translucent body Hyprland blurs (and hyprglass bends), floating
+    // panels a shade lighter. orchard's Reduce Transparency keeps the solid colours.
+    let glass: &[(&str, &str)] = match (reduce_transparency(), dark) {
+        (true, _) => &[],
+        (false, true) => &[
+            ("window", "rgba(30,30,30,0.78)"),
+            ("bar", "rgba(44,44,46,0.55)"),
+            ("sidebar", "rgba(255,255,255,0.06)"),
+        ],
+        (false, false) => &[
+            ("window", "rgba(255,255,255,0.78)"),
+            ("bar", "rgba(236,236,236,0.55)"),
+            ("sidebar", "rgba(255,255,255,0.50)"),
+        ],
+    };
     for (k, v) in colors {
+        let v = glass.iter().find(|(g, _)| g == k).map_or(*v, |(_, g)| *g);
         s.push_str(&format!("@define-color {k} {v};\n"));
     }
     s.push_str(include_str!("orchard.css"));
